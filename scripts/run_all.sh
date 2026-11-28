@@ -7,6 +7,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 BIN="${FS_STRIDE_BIN:-$ROOT/fs_stride}"
 OUT=""
 FORCE=0
@@ -58,6 +59,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -x "$BIN" ] || { echo "missing $BIN; run make build first" >&2; exit 1; }
+case "$TARGET_MS" in ''|*[!0-9]*) echo "invalid --target-ms: '$TARGET_MS'" >&2; exit 2 ;; esac
+case "$BLOCKS" in ''|*[!0-9]*) echo "invalid --blocks: '$BLOCKS'" >&2; exit 2 ;; esac
+case "$SEED" in ''|*[!0-9]*) echo "invalid --seed: '$SEED'" >&2; exit 2 ;; esac
 
 HOST="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo host)"
 HOST="${HOST//[^A-Za-z0-9._-]/-}"
@@ -67,6 +71,12 @@ OUTDIR="${OUT:-$ROOT/results/$RUN_ID}"
 
 case "$OUTDIR" in
     "" | "/" | "." | "..") echo "refusing unsafe output path: '$OUTDIR'" >&2; exit 2 ;;
+esac
+# Resolve symlinks/.. components and reject system directories (CR-01).
+real_out="$(realpath -m "$OUTDIR" 2>/dev/null || printf '%s' "$OUTDIR")"
+case "$real_out" in
+    "/" | "/bin" | "/bin/"* | "/boot" | "/boot/"* | "/dev" | "/dev/"* | "/etc" | "/etc/"* | "/lib"* | "/proc" | "/proc/"* | "/root" | "/root/"* | "/sbin" | "/sbin/"* | "/sys" | "/sys/"* | "/usr" | "/usr/"*)
+        echo "refusing system output path: '$OUTDIR' (resolved to '$real_out')" >&2; exit 2 ;;
 esac
 
 if [ -e "$OUTDIR" ]; then
@@ -92,6 +102,9 @@ if [ -z "$THREADS_LIST" ]; then
 fi
 
 IFS=',' read -r -a _threads <<<"$THREADS_LIST"
+for t in "${_threads[@]}"; do
+    case "$t" in ''|*[!0-9]*) echo "invalid thread count: '$t'" >&2; exit 2 ;; esac
+done
 MAX_T=1
 for t in "${_threads[@]}"; do
     if [ "$t" -gt "$MAX_T" ]; then MAX_T="$t"; fi
@@ -151,6 +164,7 @@ fi
 
 META_ARGS=(--bin "$BIN" --out "$OUTDIR/meta.json" --seed "$SEED" --threads "$MAX_T")
 if [ -n "${CC:-}" ]; then META_ARGS+=(--compiler "$CC"); fi
+META_ARGS+=(--cflags "${CFLAGS:--O2 -fopenmp -std=c11 -Wall -Wextra -Werror -D_GNU_SOURCE}")
 bash "$ROOT/scripts/capture_meta.sh" "${META_ARGS[@]}"
 
 : >"$OUTDIR/raw.csv"
@@ -161,7 +175,8 @@ if [ "$SEQUENTIAL" -eq 1 ]; then COMMON+=(--sequential); fi
 append_run() {
     local tag="$1"
     shift
-    local tmp="$OUTDIR/.cells.$tag"
+    local tmp
+    tmp="$(mktemp "$OUTDIR/.cells.$tag.XXXXXX")"
     local rc=0
     set +e
     "$BIN" "$@" >"$tmp"

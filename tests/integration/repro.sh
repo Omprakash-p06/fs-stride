@@ -97,8 +97,8 @@ fi
 
 # IT-04: a Clang build produces the same schemas and a report.
 if command -v clang >/dev/null 2>&1; then
-    make BIN="$TMP/fs_stride_clang" CC=clang build >/dev/null
-    FS_STRIDE_BIN="$TMP/fs_stride_clang" ./scripts/run_all.sh --out "$TMP/clang" \
+    make BIN="$TMP/fs_stride_clang" CC=clang build
+    CC=clang FS_STRIDE_BIN="$TMP/fs_stride_clang" ./scripts/run_all.sh --out "$TMP/clang" \
         --strides 8,256 --threads 1,2 --blocks 5 --target-ms 10 --modes atomic >/dev/null
     validate_schemas "$TMP/clang"
     [ -f "$TMP/clang/report.md" ] || { echo "IT-04 FAIL: clang run produced no report.md" >&2; exit 1; }

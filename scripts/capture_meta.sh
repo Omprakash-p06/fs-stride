@@ -5,8 +5,9 @@ BIN="./fs_stride"
 OUT="meta.json"
 SEED="42"
 COMPILER="${CC:-gcc}"
-CFLAGS_VAL="-O2 -fopenmp -std=c11 -Wall -Wextra -Werror -D_GNU_SOURCE"
+CFLAGS_VAL="${CFLAGS:--O2 -fopenmp -std=c11 -Wall -Wextra -Werror -D_GNU_SOURCE}"
 OMP_THREADS_ARG=""
+PYTHON_BIN="${PYTHON:-python3}"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -16,6 +17,7 @@ while [ "$#" -gt 0 ]; do
         --compiler) COMPILER="$2"; shift 2 ;;
         --cflags) CFLAGS_VAL="$2"; shift 2 ;;
         --threads) OMP_THREADS_ARG="$2"; shift 2 ;;
+        --python) PYTHON_BIN="$2"; shift 2 ;;
         *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -48,7 +50,8 @@ ATOMIC_OP="$(objdump -d "$BIN" 2>/dev/null | awk '/<chunk_atomic>:/,/^$/' | grep
 [ -n "$ATOMIC_OP" ] || ATOMIC_OP="unknown"
 OMP_RT="$(ldd "$BIN" 2>/dev/null | awk '/libg?omp/ {print $1; exit}' || true)"
 [ -n "$OMP_RT" ] || OMP_RT="unknown"
-GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 OMP_PB="${OMP_PROC_BIND:-unset}"
 OMP_PL="${OMP_PLACES:-unset}"
 OMP_NT="${OMP_NUM_THREADS:-${OMP_THREADS_ARG:-auto}}"
@@ -56,7 +59,7 @@ OMP_NT="${OMP_NUM_THREADS:-${OMP_THREADS_ARG:-auto}}"
 export PRINT_META CPU_MODEL MICROARCH ARCH LSCPU_OUT KERNEL GOVERNOR SMT HYPERVISOR LOADAVG
 export COMP_VER CFLAGS_VAL ATOMIC_OP OMP_RT OMP_NT OMP_PB OMP_PL GIT_SHA OUT
 
-python3 - <<'PY'
+"$PYTHON_BIN" - <<'PY'
 import json, os
 pm = json.loads(os.environ["PRINT_META"])
 shared = os.environ["HYPERVISOR"].lower() != "none"

@@ -42,11 +42,10 @@ lint:
 test: build
 	$(CC) $(SAN_CFLAGS) tests/unit/test_alloc.c src/alloc.c -Isrc -o /tmp/test_alloc -lm && /tmp/test_alloc && rm -f /tmp/test_alloc
 	$(CC) $(SAN_CFLAGS) tests/unit/test_layout.c src/alloc.c src/kernel.c src/topo.c -Isrc -o /tmp/test_layout -lm && /tmp/test_layout && rm -f /tmp/test_layout
-	$(CC) $(SAN_CFLAGS) $(SRCS) -o /tmp/fs_stride_san -lm && \
+	trap 'rm -f /tmp/fs_stride_san' EXIT; $(CC) $(SAN_CFLAGS) $(SRCS) -o /tmp/fs_stride_san -lm && \
 		FS_STRIDE_BIN=/tmp/fs_stride_san bash tests/unit/test_topo.sh && \
 		FS_STRIDE_BIN=/tmp/fs_stride_san bash tests/unit/test_schedule.sh && \
-		FS_STRIDE_BIN=/tmp/fs_stride_san bash tests/unit/test_kernel.sh && \
-		rm -f /tmp/fs_stride_san
+		FS_STRIDE_BIN=/tmp/fs_stride_san bash tests/unit/test_kernel.sh
 	FS_STRIDE_BIN=$(CURDIR)/$(BIN) bash tests/integration/nt05.sh
 	@if ls tests/unit/test_*.py >/dev/null 2>&1; then \
 		PYTHONPATH=analysis $(PYTEST) tests/unit/; \
@@ -68,5 +67,5 @@ repro: build
 	bash tests/integration/repro.sh
 
 clean:
-	rm -f $(BIN) /tmp/fs_stride_* /tmp/test_alloc /tmp/test_layout
+	rm -f $(BIN) /tmp/fs_stride /tmp/fs_stride_san /tmp/fs_stride_gcc_lint /tmp/fs_stride_clang_lint /tmp/test_alloc /tmp/test_layout /tmp/omp_probe /tmp/omp_probe.c
 	rm -rf results/* analysis/*.egg-info analysis/__pycache__ analysis/fs_stride_analysis/__pycache__ tests/**/__pycache__ .pytest_cache

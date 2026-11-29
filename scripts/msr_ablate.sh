@@ -100,7 +100,7 @@ if ! command -v "$RDMSR" >/dev/null 2>&1 || ! command -v "$WRMSR" >/dev/null 2>&
 fi
 
 SAVED=()
-# shellcheck disable=SC2329
+# shellcheck disable=SC2329,SC2317
 restore() {
     local cpu
     for cpu in "${!SAVED[@]}"; do

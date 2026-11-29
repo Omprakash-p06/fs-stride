@@ -23,6 +23,7 @@
 }
 
 \begin{document}
+\bstctlcite{BSTcontrol}
 
 \title{fs-stride: Empirically Measuring the Effective\\
 False-Sharing Distance of CPUs}
@@ -47,7 +48,8 @@ False-Sharing Distance of CPUs}
 %% ── Abstract ────────────────────────────────────────────────────────────────
 \begin{abstract}
 Cache-line padding constants in widely deployed software runtimes
-disagree by two- to four-fold: crossbeam, Folly, HotSpot, and CPython
+disagree by two- to four-fold across architectures: on x86\_64,
+crossbeam, Folly (which uses 64\,B on AArch64), HotSpot, and CPython
 pad to 128\,B, whereas Go, the Linux kernel, and C++17 default to 64\,B.
 Yet no published measurement tool isolates the effective false-sharing
 distance---the smallest stride at which independent threads stop
@@ -82,18 +84,19 @@ microbenchmarking, OpenMP, prefetcher
 \section{Introduction}
 
 Production systems still disagree on the right cache-line padding width.
-Rust's \texttt{crossbeam}~\cite{crossbeam} pads to 128\,B;
-Meta's Folly~\cite{folly} and OpenJDK HotSpot~\cite{hotspot} do the
-same.
-Go~\cite{go_cpu}, the Linux kernel~\cite{linux_kernel}, and
-C++17~\cite{cpp17_std} default to 64\,B.
-Two CPython issues illustrate the cost of getting this wrong:
-\texttt{gh-144438}~\cite{cpython144438} (February 2026) fixed a 64\,B
-QSBR thread-state false-sharing bottleneck;
-issue \texttt{\#159860}~\cite{cpython159860} (October 2026) revealed
-that the same 64\,B padding limited 14-core throughput on Apple M4\,Pro
-to roughly $6\times$ versus ${\approx}10\times$ for separate processes,
-because L2/SLC granularity on that chip is 128\,B.
+On x86\_64, Rust's \texttt{crossbeam}~\cite{crossbeam} and OpenJDK
+HotSpot~\cite{hotspot} pad to 128\,B, whereas Meta's Folly~\cite{folly}
+uses 128\,B on x86\_64 and 64\,B on AArch64 and s390x.
+Go~\cite{go_cpu} (128\,B on AArch64), the Linux
+kernel~\cite{linux_kernel}, and C++17~\cite{cpp17_std} default to
+64\,B on x86\_64.
+Two linked CPython issues show why fixed constants fail across
+architectures: \texttt{gh-144438}~\cite{cpython144438} (Feb.\ 2026)
+aligned QSBR state to 64\,B, and the follow-up issue
+\texttt{\#159860}~\cite{cpython159860} (Oct.\ 2026) revealed that this
+non-architecture-aware 64\,B fix was insufficient on Apple M4\,Pro
+(128\,B L2/SLC lines), capping 14-core throughput near $6\times$
+vs.\ ${\approx}10\times$ for separate processes before moving to 128\,B.
 
 Runtime-instrumentation tools such as
 Sheriff~\cite{sheriff},
@@ -507,33 +510,34 @@ rand.\ \texttt{rw-asymmetric} $t=6$ stayed at $8.97\%$ \texttt{line64}).
 \end{figure}
 
 \subsection{Ecosystem Folklore Comparison}
-Table~\ref{tab:folklore} lists the seven padding constants from
-\texttt{data/folklore.toml} and whether the measured 64\,B
-\texttt{atomic} knee agrees.
-On both machines, the atomic knee agrees with Go, Linux, and C++17 and
-disagrees with crossbeam, Folly, HotSpot, and CPython.
-Conversely, M2's 256\,B \texttt{coupled-pair} knee at $t=8$ disagrees
-with all seven x86\_64 folklore constants (even 128\,B).
-This is a two-machine, single-architecture observation; it does not
-generalize to ARM or RISC-V.
+Table~\ref{tab:folklore} compares seven constants from
+\texttt{data/folklore.toml} against the measured 64\,B x86\_64
+\texttt{atomic} knee.
+On both machines, \texttt{atomic} agrees with Go, Linux, and C++17
+(64\,B on x86\_64) and disagrees with crossbeam, HotSpot, CPython, and
+Folly's x86\_64 branch (Folly selects 64\,B on AArch64, opposite Go's
+128\,B).
+M2's 256\,B \texttt{coupled-pair} knee at $t=8$ disagrees with all
+seven x86\_64 constants.
+These observations cover two x86\_64 chips only and do not test AArch64.
 
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3pt}
-\caption{Ecosystem Padding Folklore (\texttt{data/folklore.toml})}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Ecosystem Folklore (\texttt{data/folklore.toml}; Agree vs.\ x86\_64 \texttt{atomic})}
 \label{tab:folklore}
-\begin{tabular}{@{}llrl@{}}
+\begin{tabular}{@{}llrrl@{}}
 \toprule
-Ecosystem & Constant & B & Agree (atomic)\\
+Ecosystem & Constant & x86\_64 & AArch64 & Agree\\
 \midrule
-crossbeam & \texttt{CachePadded} & 128 & \textbf{No} \\
-Folly & \texttt{hardware\_destructive\_interf.} & 128 & \textbf{No} \\
-HotSpot & \texttt{ContendedPaddingWidth} & 128 & \textbf{No} \\
-CPython & \texttt{gh-144438} / \texttt{\#159860} QSBR & 128 & \textbf{No} \\
-Go & \texttt{CacheLinePadSize} & 64 & \textbf{Yes} \\
-Linux & \texttt{L1\_CACHE\_BYTES} (x86\_64) & 64 & \textbf{Yes} \\
-C++17 & \texttt{hardware\_destructive\_interf.} & 64 & \textbf{Yes} \\
+crossbeam & \texttt{CachePadded} & 128\,B & 128\,B & \textbf{No} \\
+Folly & \texttt{Align.h} fallback & 128\,B & 64\,B & \textbf{No} \\
+HotSpot & \texttt{ContendedPaddingWidth} & 128\,B & 128\,B & \textbf{No} \\
+CPython & \texttt{gh-144438}/\texttt{\#159860} QSBR & 128\,B & 128\,B & \textbf{No} \\
+Go & \texttt{CacheLinePadSize} & 64\,B & 128\,B & \textbf{Yes} \\
+Linux & \texttt{L1\_CACHE\_BYTES} & 64\,B & 64--256\,B & \textbf{Yes} \\
+C++17 & \texttt{hw\_destructive\_interf.} & 64\,B & 64--256\,B & \textbf{Yes} \\
 \bottomrule
 \end{tabular}
 \end{table}

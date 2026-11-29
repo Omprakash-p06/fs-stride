@@ -60,11 +60,13 @@ False-sharing detectors instrument memory accesses or sample PMU events to locat
 
 \begin{table}[t]
 \centering
-\caption{Ecosystem Padding Constants Under Test (\texttt{data/folklore.toml})}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{Ecosystem Padding Constants (\texttt{data/folklore.toml})}
 \label{tab:folklore}
 \begin{tabular}{@{}llr@{}}
 \toprule
-Ecosystem & Symbol / Mechanism & Constant (B) \\
+Ecosystem & Symbol / Mechanism & Const (B) \\
 \midrule
 crossbeam & \texttt{CachePadded<T>} & 128 \\
 Folly & \texttt{hardware\_destructive\_interference\_size} & 128 \\
@@ -72,7 +74,7 @@ HotSpot & \texttt{-XX:ContendedPaddingWidth} & 128 \\
 CPython & \texttt{gh-144438} free-threaded padding & 128 \\
 Go & \texttt{internal/cpu.CacheLinePadSize} & 64 \\
 Linux & \texttt{L1\_CACHE\_BYTES} (x86\_64) & 64 \\
-C++17 & \texttt{std::hardware\_destructive\_interference\_size} & 64 \\
+C++17 & \texttt{std::hardware\_destructive\_interf\_size} & 64 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -165,19 +167,21 @@ Fig.~\ref{fig:atlas} and Table~\ref{tab:results} compare Machine~1 and Machine~2
 
 \begin{table}[t]
 \centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
 \caption{Cross-Machine Classifications and $\text{MDE}_{90}$ Summary}
 \label{tab:results}
 \begin{tabular}{@{}llrrl@{}}
 \toprule
 Machine & Mode ($T$) & Knee (B) & $\text{MDE}_{90}$ & Class \\
 \midrule
-M1 (Zen\,3, $B=60$) & \texttt{atomic} (6) & 64 & 3.76\%--4.65\% & \texttt{line64} \\
-M1 (Zen\,3, $B=60$) & \texttt{coupled-pair} (6) & --- & 0.52\%--1.42\% & \texttt{irregular} \\
-M2 (Intel, $B=30$) & \texttt{atomic} (8) & 64 & 2.68\% & \texttt{line64} \\
-M2 (Intel, $B=30$) & \texttt{coupled-pair} (4) & 128 & 6.09\% & \texttt{pair128} \\
-M2 (Intel, $B=30$) & \texttt{coupled-pair} (8) & 256 & 4.57\% & \texttt{wider} \\
-M2 (Intel, $B=30$) & \texttt{volatile} (8) & 64 & 2.71\% & \texttt{line64} \\
-M2 (Intel, $B=30$) & \texttt{rw-asymmetric} (8) & 32 & 2.41\% & \texttt{line64} \\
+M1 ($B=60$) & \texttt{atomic} (6) & 64 & 3.76\%--4.65\% & \texttt{line64} \\
+M1 ($B=60$) & \texttt{coupled-pair} (6) & --- & 0.52\%--1.42\% & \texttt{irregular} \\
+M2 ($B=30$) & \texttt{atomic} (8) & 64 & 2.68\% & \texttt{line64} \\
+M2 ($B=30$) & \texttt{coupled-pair} (4) & 128 & 6.09\% & \texttt{pair128} \\
+M2 ($B=30$) & \texttt{coupled-pair} (8) & 256 & 4.57\% & \texttt{wider} \\
+M2 ($B=30$) & \texttt{volatile} (8) & 64 & 2.71\% & \texttt{line64} \\
+M2 ($B=30$) & \texttt{rw-asymmetric} (8) & 32 & 2.41\% & \texttt{line64} \\
 \bottomrule
 \end{tabular}
 \end{table}

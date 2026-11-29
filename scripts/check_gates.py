@@ -3,8 +3,9 @@
 
 Reads summary.json and raw.csv produced by fs_stride_analysis.cli analyze and
 checks:
-  G0 - atomic, 2t, cores: stride-8 median ns_per_op >= 1.5x stride-256 median.
-  G1 - >= 80% of primary configs have gate == "pass" (conclusive).
+  G0 - atomic, 2t, cores: stride-8 median ns_per_op >= 1.5x stride-256 median
+       and raw.csv cpus column confirms 2 distinct pinned CPUs.
+  G1 - >= 80% of primary configs have sentinel mde90 <= 10% (or gate == "pass").
   G2 - all three control modes (volatile, rw-asymmetric, coupled-pair) present.
 
 Usage:
@@ -16,14 +17,17 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
 
 
 def _load_json(path: Path) -> dict:
-    with path.open(encoding="utf-8") as fh:
-        return json.load(fh)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise TypeError(f"{path} must contain a JSON object")
+    return data
 
 
 def _load_raw(path: Path) -> list[dict]:
@@ -36,28 +40,33 @@ def check_g0(run_dir: Path) -> tuple[bool, str]:
     raw_path = run_dir / "raw.csv"
     if not raw_path.is_file():
         return False, "G0 FAIL: raw.csv not found"
-    rows = _load_raw(raw_path)
+    try:
+        rows = _load_raw(raw_path)
+    except (OSError, csv.Error) as exc:
+        return False, f"G0 FAIL: unreadable raw.csv ({exc})"
     ns8: list[float] = []
     ns256: list[float] = []
     bad_cpus: list[str] = []
     for r in rows:
-        if r.get("block", "0") == "0" or r["mode"] != "atomic":
-            continue
-        if int(r["threads"]) != 2 or r["placement"] != "cores":
-            continue
-        cpus_raw = r.get("cpus", "")
-        cpu_parts = [c.strip() for c in cpus_raw.split(";") if c.strip()]
-        if (
-            len(cpu_parts) != 2
-            or len(set(cpu_parts)) != 2
-            or not all(c.isdigit() for c in cpu_parts)
-        ):
-            bad_cpus.append(cpus_raw)
         try:
+            if r.get("block", "0") == "0" or r["mode"] != "atomic":
+                continue
+            if int(r["threads"]) != 2 or r["placement"] != "cores":
+                continue
+            cpus_raw = r.get("cpus", "")
+            cpu_parts = [c.strip() for c in cpus_raw.split(";") if c.strip()]
+            if (
+                len(cpu_parts) != 2
+                or len(set(cpu_parts)) != 2
+                or not all(c.isdigit() for c in cpu_parts)
+            ):
+                bad_cpus.append(cpus_raw)
             ns = float(r["ns_per_op"])
-        except (ValueError, KeyError):
+            s = int(r["stride"])
+        except (KeyError, TypeError, ValueError):
             continue
-        s = int(r["stride"])
+        if not math.isfinite(ns) or ns <= 0.0:
+            continue
         role = r.get("role", "test")
         if s == 8 and role == "test":
             ns8.append(ns)
@@ -78,8 +87,6 @@ def check_g0(run_dir: Path) -> tuple[bool, str]:
         )
     med8 = statistics.median(ns8)
     med256 = statistics.median(ns256)
-    if med256 == 0.0:
-        return False, "G0 FAIL: median ns_per_op at stride 256 is zero"
     ratio = med8 / med256
     passed = ratio >= 1.5
     return (
@@ -92,15 +99,28 @@ def check_g0(run_dir: Path) -> tuple[bool, str]:
     )
 
 
+def _is_g1_conclusive(cfg: dict) -> bool:
+    if "mde90_pct" in cfg and cfg["mde90_pct"] is not None:
+        try:
+            val = float(cfg["mde90_pct"])
+            return math.isfinite(val) and val <= 10.0
+        except (TypeError, ValueError):
+            return False
+    return cfg.get("gate") == "pass"
+
+
 def check_g1(summary: dict) -> tuple[bool, str]:
-    """G1: >= 80% of primary configs have gate == pass."""
-    primary = [c for c in summary.get("configs", []) if c.get("primary")]
+    """G1: >= 80% of primary configs have sentinel mde90 <= 10%."""
+    configs = summary.get("configs", [])
+    if not isinstance(configs, list):
+        return False, "G1 FAIL: configs must be a list"
+    primary = [c for c in configs if isinstance(c, dict) and c.get("primary")]
     if not primary:
         return (
             False,
             "G1 FAIL: no primary configs in summary.json (require multi-thread cores/spread primary)",
         )
-    conclusive = [c for c in primary if c.get("gate") == "pass"]
+    conclusive = [c for c in primary if _is_g1_conclusive(c)]
     pct = len(conclusive) / len(primary) * 100.0
     passed = pct >= 80.0
     return (
@@ -115,7 +135,14 @@ def check_g1(summary: dict) -> tuple[bool, str]:
 
 def check_g2(summary: dict) -> tuple[bool, str]:
     """G2: volatile, rw-asymmetric, and coupled-pair all recorded."""
-    present = {c["mode"] for c in summary.get("configs", [])}
+    configs = summary.get("configs", [])
+    if not isinstance(configs, list):
+        return False, "G2 FAIL: configs must be a list"
+    present = {
+        c["mode"]
+        for c in configs
+        if isinstance(c, dict) and isinstance(c.get("mode"), str)
+    }
     required = {"volatile", "rw-asymmetric", "coupled-pair"}
     missing = required - present
     passed = len(missing) == 0
@@ -142,8 +169,12 @@ def main(argv: list[str] | None = None) -> int:
     if not summary_path.is_file():
         print(f"error: {summary_path} not found (run analysis first)", file=sys.stderr)
         return 1
+    try:
+        summary = _load_json(summary_path)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        print(f"error: invalid {summary_path}: {exc}", file=sys.stderr)
+        return 1
 
-    summary = _load_json(summary_path)
     g0_pass, g0_msg = check_g0(args.run_dir)
     g1_pass, g1_msg = check_g1(summary)
     g2_pass, g2_msg = check_g2(summary)

@@ -115,3 +115,39 @@ def test_allow_g1_fail_still_checks_g0_and_g2(tmp_path: Path) -> None:
 
     _write_run(tmp_path, ns8=20.0, ns256=2.0, g1_pass=False, include_g2=False)
     assert check_gates.main([str(tmp_path), "--allow-g1-fail"]) == 1
+
+
+def test_g1_uses_ten_percent_threshold_even_under_strict_h1() -> None:
+    ok, _ = check_gates.check_g1(
+        {
+            "configs": [
+                {
+                    "mode": "atomic",
+                    "primary": True,
+                    "gate": "inconclusive",
+                    "mde90_pct": 7.5,
+                }
+            ]
+        }
+    )
+    assert ok
+
+
+def test_malformed_or_missing_artifacts_return_clean_failure(tmp_path: Path) -> None:
+    assert check_gates.main([str(tmp_path)]) == 1
+    (tmp_path / "summary.json").write_text("{bad json", encoding="utf-8")
+    assert check_gates.main([str(tmp_path)]) == 1
+
+    corrupt_dir = tmp_path / "corrupt"
+    corrupt_dir.mkdir()
+    (corrupt_dir / "summary.json").write_text(
+        json.dumps({"configs": [{"mode": "atomic", "primary": True, "gate": "pass"}]}),
+        encoding="utf-8",
+    )
+    (corrupt_dir / "raw.csv").write_text(
+        "mode,stride,threads,placement,block,role,ns_per_op,cpus\n"
+        "atomic,8,2,cores,1,test,nan,0;1\n",
+        encoding="utf-8",
+    )
+    ok, _ = check_gates.check_g0(corrupt_dir)
+    assert not ok

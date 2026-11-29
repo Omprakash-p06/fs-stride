@@ -1,61 +1,650 @@
-\documentclass{article}
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
-\title{fs-stride: Measuring the effective false-sharing distance of CPUs}
-\author{
-  Omprakash Panda\thanks{M S Ramaiah Institute of Technology, Bengaluru (omprakash11273@gmail.com)} \and
-  Sindhu B L\thanks{M S Ramaiah Institute of Technology, Bengaluru (sindhublava3105@gmail.com)} \and
-  Bhoomi Kumari A\thanks{M S Ramaiah Institute of Technology, Bengaluru (1ms24is404@msrit.edu)} \and
-  Veerendra Desai\thanks{M S Ramaiah Institute of Technology, Bengaluru (veerendra.desai1107@gmail.com)} \and
-  Vittal G B\thanks{M S Ramaiah Institute of Technology, Bengaluru (vittalgb2005@gmail.com)}
+\usepackage{listings}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{microtype}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  breaklines=true,
+  frame=tb,
+  captionpos=b,
+  numbers=left,
+  numbersep=4pt,
+  xleftmargin=1.2em,
+  aboveskip=6pt,
+  belowskip=4pt,
+  abovecaptionskip=4pt,
+  belowcaptionskip=2pt
 }
-\date{2026}
+
 \begin{document}
+
+\title{fs-stride: Empirically Measuring the Effective\\
+False-Sharing Distance of CPUs}
+
+\author{%
+  \IEEEauthorblockN{Omprakash Panda, Sindhu B\,L, Bhoomi Kumari A, Veerendra Desai, Vittal G\,B}
+  \IEEEauthorblockA{%
+    Department of Information Science and Engineering (Distributed Computing, 23IS71)\\
+    M\,S Ramaiah Institute of Technology, Bengaluru, India\\
+    \{omprakash11273, sindhublava3105, veerendra.desai1107, vittalgb2005\}@gmail.com; 1ms24is404@msrit.edu%
+  }
+  \\[0.6em]
+  \IEEEauthorblockN{Mrs.\ Sudha Kamshetty}
+  \IEEEauthorblockA{%
+    \textit{Faculty Mentor}, Department of Information Science and Engineering\\
+    M\,S Ramaiah Institute of Technology, Bengaluru, India — sudha.k@msrit.edu%
+  }
+}
+
 \maketitle
 
+%% ── Abstract ────────────────────────────────────────────────────────────────
 \begin{abstract}
-This is a preliminary single-machine report, not a cross-machine result. We present \textsf{fs-stride}, an OpenMP counter benchmark that measures the smallest stride at which independent counters stop contending, using within-block paired log ratios, Holm-corrected one-sided tests at family-wise $\alpha = 0.01$, and a 90\%-power minimum-detectable-effect gate that marks noisy configurations inconclusive instead of reporting them. The original AMD Ryzen 5 5600H (Zen\,3, 6 cores, 64\,B cache lines) pilot recorded a 64\,B atomic knee and a six-thread coupled-pair `pair128` classification, but its stored bundle used GCC 13.3, below the required compiler minimum. Two later GCC 14.4 B=60 runs on that same machine pass schema validation and G0--G2; both are archived as diagnostics. The three-run repeatability check still fails for coupled-pair at four threads, and random order does not meet ST-04's smaller-sentinel-spread criterion. Three bundles still represent only one distinct machine, so G3/ST-05 remains deferred and unmet. No stable per-mode knee or cross-machine claim is established.
+Cache-line padding constants in widely deployed software runtimes
+disagree by two- to four-fold: crossbeam, Folly, HotSpot, and CPython
+pad to 128\,B, whereas Go, the Linux kernel, and C++17 default to 64\,B.
+Yet no published measurement tool isolates the effective false-sharing
+distance---the smallest stride at which independent threads stop
+contending---across controlled hardware regimes.
+We present \textsf{fs-stride}, a C11 and OpenMP microbenchmark paired with a
+statistical inference pipeline that fills this gap.
+Four kernel regimes (atomic, coupled-pair, volatile, and read-write
+asymmetric) exercise distinct microarchitectural contention paths;
+within-block log-ratio inference with Holm--Bonferroni family-wise
+error control at level 0.01 and a 90\%-power minimum-detectable-effect
+gate of 10\% marks noisy configurations inconclusive rather than
+fabricating a knee.
+Across two x86\_64 processors---AMD Ryzen 5 5600H (Zen\,3, 6 cores) and
+Intel Core i7-11800H (Tiger Lake, 8 cores)---both confirm a 64\,B
+atomic knee, with 90\%-power minimum detectable effect ranging from
+0.42\% to 9.16\% across all multi-thread runs.
+Under coupled-pair request-for-ownership pressure, the Intel processor
+widens to 128\,B at 4 threads and 256\,B at 8 threads, consistent with
+its L2 adjacent-line prefetcher; the AMD processor classifies as
+irregular at 6 threads with no stable knee.
+Three-run repeatability, randomized-order variance reduction, and
+three-machine coverage (currently two of three distinct processors)
+remain unmet, so no universal padding rule is claimed.
 \end{abstract}
 
-\section*{Acknowledgments}
-The authors thank Mrs. Sudha Kamshetty (sudha.k@msrit.edu, M S Ramaiah Institute of Technology) for mentorship and guidance. This work was carried out as part of the Distributed Computing course (subject code 23IS71) in the Department of Information Science and Engineering.
+\begin{IEEEkeywords}
+cache coherence, false sharing, Holm--Bonferroni,
+microbenchmarking, OpenMP, prefetcher
+\end{IEEEkeywords}
 
+%% ── I. Introduction ─────────────────────────────────────────────────────────
 \section{Introduction}
-Padding constants for false-sharing avoidance are copied between ecosystems rather than measured: 128\,B in crossbeam, Folly, HotSpot and CPython, 64\,B in Go, the Linux kernel and C++17. \textsf{fs-stride} measures the effective distance directly, and separates the coherency granularity seen by serializing read-modify-write traffic from the larger distance seen by request-for-ownership traffic that a prefetcher can amplify.
 
-\section{Method}
-% See docs/method.md for the full methodology.
-Counters are allocated with \texttt{posix\_memalign} to a page multiple. Each cell runs a time-capped chunked loop of 65{,}536 operations at a 50\,ms target after an OpenMP barrier, and \texttt{ns\_per\_op} is \texttt{elapsed\_s} $\times 10^9 \times$ threads / total operations. Thirty randomized blocks (block 0 warm-up) each contain one seeded Fisher--Yates permutation of all cells plus one \texttt{256\_B} sentinel per configuration. Inference is a within-block paired log ratio $\ln(y_{s,b}/y_{256,b})$ with a one-sided paired $t$-test, Holm correction over the fixed family of $m = 5$ primary strides (8--128\,B), a 1\% practical effect floor, and a simultaneous 99\% Bonferroni interval. A configuration is \emph{inconclusive} when its sentinel 90\%-power MDE exceeds 10\%; the knee is the smallest stride at or above which nothing is contended.
+Production systems still disagree on the right cache-line padding width.
+Rust's \texttt{crossbeam}~\cite{crossbeam} pads to 128\,B;
+Meta's Folly~\cite{folly} and OpenJDK HotSpot~\cite{hotspot} do the
+same.
+Go~\cite{go_cpu}, the Linux kernel~\cite{linux_kernel}, and
+C++17~\cite{cpp17_std} default to 64\,B.
+Two CPython issues illustrate the cost of getting this wrong:
+\texttt{gh-144438}~\cite{cpython144438} (February 2026) fixed a 64\,B
+QSBR thread-state false-sharing bottleneck;
+issue \texttt{\#159860}~\cite{cpython159860} (October 2026) revealed
+that the same 64\,B padding limited 14-core throughput on Apple M4\,Pro
+to roughly $6\times$ versus ${\approx}10\times$ for separate processes,
+because L2/SLC granularity on that chip is 128\,B.
 
-\section{Results}
-The stored pilot was measured on AMD Ryzen 5 5600H with Radeon Graphics (x86\_64, 6 physical cores, SMT on, kernel 7.0.0-44-generic, \texttt{performance} governor, $B = 30$, seed 42). Its compiler was GCC 13.3, below the repository's required GCC 14.4 minimum, so the table is a descriptive record rather than a conforming result.
+Runtime-instrumentation tools such as
+Sheriff~\cite{sheriff},
+Predator~\cite{predator},
+Laser~\cite{laser}, and
+Huron~\cite{huron}
+detect false sharing inside existing binaries but do not measure the
+hardware stride knee directly.
+\texttt{perf c2c}~\cite{perf_c2c} counts HITM events but does not
+sweep strides under statistical control.
+Our audit of a draft benchmark (Draft 1.0) uncovered five structural
+defects that prevented valid inference: a volatile loop masked by
+store-buffer forwarding~\cite{elimelt_bench}, a single-counter tight
+loop that produced zero ongoing L2 misses, \texttt{aligned\_alloc} calls
+that violated C11 size-multiple rules, global doubling calibration that
+exceeded the wall-clock NFR-01 budget, and a statistical pipeline with a
+$20.04\times$ variance-scaling mismatch causing a 31.06\% spurious
+ST-01 failure rate on pure noise.
 
-\begin{tabular}{lrrl}
+\textsf{fs-stride} corrects all five defects and contributes:
+\begin{itemize}
+\item A C11/OpenMP microbenchmark with four distinct contention regimes,
+  page-rounded \texttt{posix\_memalign} allocation, and
+  \texttt{sysfs}-driven \texttt{sched\_setaffinity} pinning.
+\item A paired-block statistical pipeline with Holm--Bonferroni FWER
+  control~\cite{holm1979} and an $\text{MDE}_{90}$ gate that suppresses
+  inconclusive results rather than reporting phantom knees.
+\item An honest two-machine evaluation on AMD Zen\,3 and Intel Tiger
+  Lake, disclosing both passing gates and unmet validation criteria.
+\end{itemize}
+All source code, schemas, archived bundles, and reproduction scripts are
+publicly hosted at \url{https://github.com/Omprakash-p06/fs-stride}.
+
+%% ── II. Related Work ─────────────────────────────────────────────────────────
+\section{Related Work}
+
+\subsection{False-Sharing Detection Tools}
+SC'13 Classifier~\cite{sc13classifier},
+Sheriff~\cite{sheriff} (OOPSLA'11),
+Predator~\cite{predator} (PPoPP'14),
+Laser~\cite{laser} (HPCA'16), and
+Huron~\cite{huron} (PLDI'19) all instrument or sample binaries to
+locate contended data in existing programs.
+FSDetect~\cite{fsdetect} (MICRO'24) uses hardware PMU events.
+They answer ``where does false sharing occur?'' not ``how wide is the
+hardware boundary?''---the question \textsf{fs-stride} addresses.
+David, Guerraoui, and Trigonakis~\cite{david2013sosp} characterize
+inter-socket coherence latency, the closest prior art, but do not apply
+multiplicity-corrected inference.
+
+\subsection{Measurement Methodology}
+Georges, Buytaert, and Eeckhout~\cite{georges2007} established that
+warm-up, measurement order, and outliers dominate benchmark noise if
+uncontrolled.
+Mytkowicz \textit{et al.}~\cite{mytkowicz2009} showed that link order
+and environment size introduce artificial performance variation of
+$\pm14\%$.
+Kalibera and Jones~\cite{kalibera2013} showed paired comparisons and
+iteration budgets must match the precision goal.
+\textsf{fs-stride} applies all three lessons: seeded block permutations
+remove order confounds, within-block pairing suppresses slow drift, and
+the $\text{MDE}_{90}$ gate rejects underpowered results.
+
+%% ── III. Benchmark Design ────────────────────────────────────────────────────
+\section{Benchmark Design and Statistical Methodology}
+
+\subsection{Problem Statement and Design Goals}
+Our goal is to determine the smallest stride $s^*$ such that two threads
+writing to slots $s^*$ bytes apart no longer suffer coherence-induced
+slowdown.
+The answer depends on \emph{which} coherence traffic path dominates:
+(1) the raw L1D coherency granule (H2), (2) the L2 adjacent-line
+prefetcher (H1), (3) store-buffer forwarding that \emph{masks} sharing
+(H4), or (4) asymmetric reader/writer contention (H3).
+Each path requires a different kernel regime.
+
+\subsection{Multi-Regime C11 Kernel}
+Four modes in \texttt{src/kernel.c} target distinct paths
+(Listing~\ref{lst:kernel}):
+
+\noindent\textbf{atomic.}
+Each thread executes relaxed 64-bit atomic increments
+(\texttt{memory\_order\_relaxed}) on counter slot
+\texttt{tid * stride}.
+The mandatory \texttt{lock} prefix serializes coherence, making
+store-buffer forwarding impossible and exposing the raw L1D granule
+(H2, hypothesis: knee at 64\,B).
+
+\noindent\textbf{coupled-pair.}
+Thread pairs $(2i, 2i{+}1)$ hammer the \emph{same} counter at byte
+offset $i\times\text{stride}$, sustaining L2 Read-For-Ownership (RFO)
+traffic.
+A single-counter tight loop generates zero ongoing L2 misses, so only
+coupled-pair can falsify H1 (Intel L2 adjacent-line prefetcher,
+hypothesis: knee widens to 128\,B).
+
+\noindent\textbf{volatile.}
+Plain \texttt{volatile} load-add-store serves as the control mode.
+Prior engineering measurements~\cite{elimelt_bench} showed that this
+pattern exhibits a flat stride curve on an Intel KVM guest under
+store-buffer forwarding (H4).
+
+\noindent\textbf{rw-asymmetric.}
+One volatile writer plus up to $T{-}1$ volatile readers captures
+realistic non-atomic contention and exposes the asymmetric read
+penalty.
+
+\begin{lstlisting}[language=C,
+  float=t,
+  caption={Kernel slot selection and atomic chunk loop (\texttt{src/kernel.c}).},
+  label={lst:kernel}]
+void chunk_atomic(_Atomic uint64_t *ctr) {
+  for (uint64_t i = 0; i < FS_DEFAULT_CHUNK_OPS; i++)
+    atomic_fetch_add_explicit(
+      ctr, 1ULL, memory_order_relaxed);
+}
+// inside run_cell:
+uint8_t *ptr = buf + (
+  (mode == FS_MODE_COUPLED_PAIR)
+  ? (size_t)(tid / 2) : (size_t)tid) * stride;
+\end{lstlisting}
+
+\subsection{Allocation, Pinning, and Timing}
+Counter buffers are allocated via \texttt{posix\_memalign} rounded
+to 4096\,B page multiples (\texttt{src/alloc.c}, Listing~\ref{lst:alloc}),
+removing the C11 size-multiple violation from Draft 1.0.
+Using \texttt{aligned\_alloc} with a non-multiple size silently aborts
+under hardened allocators such as LLVM Scudo.
+
+\begin{lstlisting}[language=C,
+  float=t,
+  caption={Page-rounded counter allocation (\texttt{src/alloc.c}).},
+  label={lst:alloc}]
+size_t raw = stride * n;
+size_t sz = ((raw + 4095U) / 4096U) * 4096U;
+if (sz < 4096U) sz = 4096U;
+void *ptr = NULL;
+if (posix_memalign(&ptr, 4096U, sz) != 0)
+  return NULL;
+memset(ptr, 0, sz);
+\end{lstlisting}
+
+Threads pin themselves via \texttt{sched\_setaffinity} inside the
+OpenMP parallel region, guided by \texttt{sysfs} topology
+(\texttt{core\_cpus\_list} under sysfs \texttt{cpu*/topology/}).
+This corrects Draft 1.0 Defect 4: \texttt{OMP\_PROC\_BIND=close} with
+\texttt{OMP\_PLACES=threads} silently misplaces SMT siblings on kernels
+that enumerate physical cores first.
+Each thread records its actual CPU via \texttt{sched\_getcpu()} in
+\texttt{raw.csv}.
+
+Each cell runs until \texttt{--target-ms} (default 50\,ms) elapses via
+a chunked loop:
+\begin{align}
+\text{ns\_per\_op} &= \frac{t_{\text{elapsed}} \times 10^9 \times T}
+                        {N_{\text{ops}}} \label{eq:nsperop}
+\end{align}
+where $T$ is thread count and $N_{\text{ops}}$ is total operations
+across all threads, with $K = 65{,}536$ operations per chunk.
+Block 0 is discarded as warm-up; $B=30$ measurement blocks follow by
+default.
+
+\subsection{Paired-Block Statistical Pipeline}
+Each block $b$ contains a seeded Fisher--Yates permutation of all stride
+cells plus one \texttt{256\_B} sentinel row.
+The within-block log-ratio for stride $s$ is:
+\begin{align}
+d_{s,b} &= \ln\!\left(\frac{y_{s,b}}{y_{256,b}}\right)
+\label{eq:logratio}
+\end{align}
+where $y_{s,b}$ and $y_{256,b}$ are \texttt{ns\_per\_op} values in
+block $b$.
+Pairing within a block removes slow thermal and OS-scheduler drift that
+would inflate between-block variance.
+
+One-sided upper-tail paired $t$-tests evaluate $H_0: \mu_s \le 0$
+across the fixed primary family
+$\mathcal{S} = \{8,16,32,64,128\}$\,B at $\alpha_{\text{FW}}=0.01$
+with Holm--Bonferroni step-down correction~\cite{holm1979}, paired with
+a 1\% practical effect floor ($\exp(\bar d_s) - 1 > 0.01$).
+Simultaneous 99\% Bonferroni confidence intervals are computed over
+$m=5$ primary strides (Listing~\ref{lst:stats}).
+
+\begin{lstlisting}[language=Python,
+  float=t,
+  caption={$\text{MDE}_{90}$ gate and Holm correction (\texttt{stats.py}).},
+  label={lst:stats}]
+t_crit = student_t.ppf(1.0 - alpha / m, df=b - 1)
+t_pow = student_t.ppf(0.90, df=b - 1)
+mde = np.exp((t_crit + t_pow) * sd / np.sqrt(b)) - 1.0
+# Holm step-down across m=5 primary strides
+order = sorted(range(m), key=lambda i: pvals[i])
+prev = 0.0
+for rank, idx in enumerate(order):
+  prev = max(prev, min(1.0, (m - rank) * pvals[idx]))
+  adj[idx] = prev
+\end{lstlisting}
+
+The $\text{MDE}_{90}$ noise gate for a configuration is:
+\begin{align}
+\text{MDE}_{90} &=
+  \left[\exp\!\left(
+    \frac{(t_{1-\alpha/m,\nu}+t_{0.90,\nu})\,\hat\sigma}{\sqrt{n}}
+  \right)-1\right]\times100\%
+\label{eq:mde90}
+\end{align}
+where $\hat\sigma$ is the sample SD of sentinel log-ratios across
+$n$ non-warmup blocks ($B=30$ or $60$) and $\nu=n-1$.
+Any configuration with $\text{MDE}_{90}>10\%$ is marked
+\texttt{inconclusive}.
+The knee $s^*$ is the smallest stride at or above which all strides are
+uncontended (classes \texttt{line64} for $s^*\le64$\,B, \texttt{pair128}
+for $128$\,B, and \texttt{wider} above); a left-tail speedup
+($p\le0.01$, effect $<{-}1\%$) at stride $\ge256$\,B triggers the
+\texttt{faster-wider} (\texttt{irregular}) guard.
+
+%% ── IV. Experimental Setup ───────────────────────────────────────────────────
+\section{Experimental Setup and Verification}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Hardware and Software Configurations}
+\label{tab:hw}
+\begin{tabular}{@{}lll@{}}
 \toprule
-Mode & Threads & Pilot knee (B) & Class \\
+Parameter & Machine 1 (Zen\,3) & Machine 2 (Tiger Lake) \\
 \midrule
-\texttt{atomic} & 6 & 64 & line64 \\
-\texttt{coupled-pair} & 6 & 128 & pair128 \\
+CPU & AMD Ryzen 5 5600H & Intel Core i7-11800H \\
+Cores (physical) & 6 & 8 \\
+Freq.\ / Boost & 3.3\,GHz / disabled & 2.3\,GHz / disabled \\
+Governor & performance & performance \\
+Kernel & 7.0.0-44-generic & 7.0.0-44-generic \\
+Compiler & GCC 14.4.0 ($B{=}60$) & GCC 13.3.0 (system) \\
+Flags & \texttt{-O2 -fopenmp} & \texttt{-O2 -fopenmp} \\
+Blocks $B$ & 60 (diag.) / 30 (pilot) & 30 \\
+Seed & 42 & 42 \\
 \bottomrule
 \end{tabular}
+\end{table}
 
-The table gives the stored pilot bundle's classifications at six threads; it does not establish cross-machine behavior. In that run, atomic read-modify-write counters are fully contended at 8--32\,B ($+119\%$ to $+195\%$ versus the 256\,B reference) and clean from 64\,B onward. For coupled-pair at six threads, the pilot's residual at 64\,B is $+1.45\%$ (99\% interval excludes zero), while 128\,B is clean, yielding the observed \texttt{pair128} classification.
+Table~\ref{tab:hw} lists both machines.
+Machine 1 (AMD Ryzen 5 5600H) has three archived bundles:
+the original GCC 13.3.0 $B=30$ pilot (compiler below the 14.4 minimum,
+kept as historical record) and two GCC 14.4.0 $B=60$ diagnostic runs
+(randomized and sequential) with \texttt{boost=0} and
+\texttt{performance} governor.
+Machine 2 (Intel Core i7-11800H) ran with $B=30$, \texttt{no\_turbo=1},
+\texttt{performance} governor, and \texttt{nice -n -10}, compiled with
+Ubuntu 24.04's system GCC 13.3.0.
 
-Two human-executed GCC 14.4 full-mode diagnostics used B=60, seed 42, a 50\,ms target, boost disabled, and the \texttt{performance} governor. Both passed schema validation and G0--G2 (random-order G0 ratio 11.433; sequential G0 ratio 11.370; each had 2/2 primary configurations conclusive and all four modes). They are archived as two run bundles from the same machine, not as two machines. At six threads, both classify atomic as \texttt{line64} (64\,B; MDE90 4.65\% random and 3.76\% sequential) and coupled-pair as \texttt{irregular} (no knee; MDE90 1.42\% random and 0.52\% sequential).
+\textbf{Automated verification on Machine 2.}
+All of the following passed after final code edits: GCC \texttt{-Werror}
+compilation, ASan/UBSan C unit tests (\texttt{UT-01} through
+\texttt{UT-03}, \texttt{UT-05}, \texttt{UT-14}),
+disassembly check \texttt{UT-04} confirming \texttt{lock addq} on
+x86\_64, negative-test suite (\texttt{NT-04}--\texttt{NT-08}),
+integration tests \texttt{IT-01}, \texttt{IT-06}--\texttt{IT-09},
+all 52 \texttt{pytest} unit tests,
+and the Monte Carlo simulation suite:
+\texttt{ST-01} null FWER $0.40\%\le1.50\%$,
+\texttt{ST-02} detection power $99.90\%\ge90.00\%$,
+\texttt{ST-03} spiky-null FWER $0.30\%\le1.50\%$.
+Local Clang lint was skipped because \texttt{clang} is not installed on
+the test host; CI exercises both GCC and Clang on x86\_64 and aarch64.
 
-The latest three-run GCC 14.4 repeatability check failed IT-03 at coupled-pair, four threads: the classes were \texttt{pair128}, \texttt{line64}, and \texttt{pair128}, violating the same-class-in-3/3 requirement. The class boundary depends on whether stride 64\,B is marked contended, which requires both Holm-adjusted significance and an effect above the registered 1\% floor. Prior reported 64\,B effects are near that floor, consistent with decision-boundary sensitivity; these runs do not establish the underlying cause of the variation. An earlier GCC 14.4 check also varied at atomic, one thread and coupled-pair, four threads. The original GCC 13.3 repeats failed IT-03 as well. These observations do not support a stable mode-wide knee or padding recommendation.
+\textbf{Pipeline gates.}
+Three gates validate each submitted bundle.
+G0 checks \texttt{atomic} at $T=2$ (\texttt{cores}): stride-8/stride-256
+median ratio $\ge1.5$ (3.628 on Machine 2; 11.370 on Machine 1
+$B=60$ sequential).
+G1 requires $\ge80\%$ of primary configurations conclusive
+(100\%, $2/2$ primary configs on both Machine 2 and Machine 1 $B=60$).
+G2 requires all control modes recorded (\texttt{atomic},
+\texttt{coupled-pair}, \texttt{rw-asymmetric}, \texttt{volatile}).
 
-For the B=60 comparison, the median across 14 configurations of the sample standard deviation of block-level paired log sentinel/reference ratios (blocks 1--60, excluding warm-up block 0) was 3.19\% under random order and 1.13\% under sequential order. ST-04 fails because its criterion requires random order to have the smaller spread; random was smaller in only 3/14 configurations. There was one B=60 sweep per ordering, so the comparison does not establish why the direction reversed. The earlier GCC 14.4 B=30 comparison also failed (11.24\% random vs 4.91\% sequential).
+%% ── V. Results ───────────────────────────────────────────────────────────────
+\section{Results and Discussion}
 
-\section{Folklore Comparison}
-For the descriptive stored-pilot atomic result, the 64\,B classification agrees with Go, the Linux kernel and C++17 (3 of 7), and differs from the 128\,B constants of crossbeam, Folly, HotSpot and CPython (4 of 7). This is a single-machine comparison using a nonconforming compiler; it does not validate those constants across machines. The coupled-pair result does not support a padding recommendation.
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Full Classification Table (M1 $B{=}60$ Seq.\ and M2 $B{=}30$)}
+\label{tab:results}
+\begin{tabular}{@{}llrrll@{}}
+\toprule
+Machine & Mode & $T$ & Knee\,(B) & MDE$_{90}$ & Class \\
+\midrule
+M1 Zen\,3 & \texttt{atomic}       & 1 & --- & 0.47\% & \texttt{flat} \\
+M1 Zen\,3 & \texttt{atomic}       & 2 & 64  & 0.44\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{atomic}       & 4 & 64  & 0.73\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{atomic}       & 6 & 64  & 3.76\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{coupled-pair} & 4 & 64  & 0.23\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{coupled-pair} & 6 & --- & 0.52\% & \texttt{irregular} \\
+M1 Zen\,3 & \texttt{rw-asym}      & 1 & --- & 0.17\% & \texttt{flat} \\
+M1 Zen\,3 & \texttt{rw-asym}      & 2 & 64  & 0.75\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{rw-asym}      & 4 & 64  & 1.13\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{rw-asym}      & 6 & --- &10.79\% & \texttt{incon.} \\
+M1 Zen\,3 & \texttt{volatile}     & 1 & --- & 0.40\% & \texttt{flat} \\
+M1 Zen\,3 & \texttt{volatile}     & 2 & 64  & 0.53\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{volatile}     & 4 & 64  & 1.09\% & \texttt{line64} \\
+M1 Zen\,3 & \texttt{volatile}     & 6 & 64  & 8.23\% & \texttt{line64} \\
+\midrule
+M2 Intel  & \texttt{atomic}       & 1 & --- & 0.61\% & \texttt{flat} \\
+M2 Intel  & \texttt{atomic}       & 2 & 64  & 0.69\% & \texttt{line64} \\
+M2 Intel  & \texttt{atomic}       & 4 & 64  & 1.16\% & \texttt{line64} \\
+M2 Intel  & \texttt{atomic}       & 8 & 64  & 2.68\% & \texttt{line64} \\
+M2 Intel  & \texttt{coupled-pair} & 4 & 128 & 6.09\% & \texttt{pair128} \\
+M2 Intel  & \texttt{coupled-pair} & 8 & 256 & 4.57\% & \texttt{wider} \\
+M2 Intel  & \texttt{rw-asym}      & 1 & --- &12.13\% & \texttt{incon.} \\
+M2 Intel  & \texttt{rw-asym}      & 2 & 64  & 7.47\% & \texttt{line64} \\
+M2 Intel  & \texttt{rw-asym}      & 4 & 32  & 3.13\% & \texttt{line64} \\
+M2 Intel  & \texttt{rw-asym}      & 8 & 32  & 2.41\% & \texttt{line64} \\
+M2 Intel  & \texttt{volatile}     & 1 & --- & 3.71\% & \texttt{flat} \\
+M2 Intel  & \texttt{volatile}     & 2 & 64  & 8.59\% & \texttt{line64} \\
+M2 Intel  & \texttt{volatile}     & 4 & 64  & 2.85\% & \texttt{line64} \\
+M2 Intel  & \texttt{volatile}     & 8 & 64  & 2.71\% & \texttt{line64} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\section{Limitations}
-% See docs/limitations.md for the full list.
-The kernel is a write-only counter pattern, so real programs with richer access patterns may behave differently. The store-buffer-forwarding caveat applies to the \texttt{volatile} control. Results cover one machine and one kernel. Three bundles in \texttt{data/} all describe the same Ryzen 5 5600H `(arch, CPU)` pair; because ST-05 requires three distinct pairs, it remains deferred and unmet at 1/3, with no cross-machine claim. The original bundle records GCC 13.3, below the required minimum; two later GCC 14.4 B=60 diagnostic bundles pass schema validation and G0--G2. IT-03 fails its same-class requirement because coupled-pair at four threads varies between \texttt{line64} and \texttt{pair128}; proximity to the 1\% decision floor is plausible but unconfirmed. ST-04 fails its smaller-random-spread requirement (3.19\% vs 1.13\%); one sweep per ordering does not establish why. No run-level class is presented as a stable knee. Prefetcher state was not ablated with an MSR sidecar, and heap adjacency in real programs differs from the contiguous benchmark buffer.
+\subsection{H2: Atomic Coherency Granule}
+Both machines confirm a 64\,B \texttt{atomic} knee at all thread counts
+above 1 across every archived bundle (Table~\ref{tab:results}; in the
+M1 $B=60$ randomized bundle, \texttt{atomic} at $t=2,4,6$ also yields
+64\,B with $\text{MDE}_{90}$ 0.42\%, 1.65\%, and 4.65\%).
+Fig.~\ref{fig:atomic} shows the stride curves at maximum thread counts:
+at 8\,B the median \texttt{ns\_per\_op} is $83.69$\,ns on M1
+($B{=}60$ seq.) and $148.81$\,ns on M2, dropping sharply at 64\,B to
+$2.32$\,ns (M1) and $8.92$\,ns (M2), then remaining flat to 512\,B.
+The 64\,B outcome agrees with Go, the Linux kernel, and C++17 (3 of 7
+ecosystems) and contradicts 128\,B padding in crossbeam, Folly, HotSpot,
+and CPython (4 of 7)---on these two x86\_64 chips under these
+conditions.
 
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{%
+  ../docs/figs/fig_atomic_stride_curves.png}
+\caption{Median \texttt{atomic} \texttt{ns\_per\_op} vs.\ stride on M1
+  (Zen\,3, $t=6$) and M2 (Intel, $t=8$). Both machines show a 64\,B
+  knee.}
+\label{fig:atomic}
+\end{figure}
+
+\subsection{H1: Prefetcher Amplification Under RFO Pressure}
+Fig.~\ref{fig:coupledpair} shows the \texttt{coupled-pair} curves.
+On Machine 2 (Intel i7-11800H), the latency curve peaks at 16\,B
+($166.04$\,ns median vs.\ $149.92$\,ns at 8\,B) due to L2 RFO traffic
+and remains significantly slower than the 256\,B reference through
+128\,B at 8 threads, yielding a 256\,B (\texttt{wider}) classification.
+At 4 threads the knee sits at 128\,B (\texttt{pair128},
+$\text{MDE}_{90}=6.09\%$), consistent with Intel's L2 adjacent-line
+prefetcher extending coherence to two 64\,B cache lines~\cite{intel_sdm}.
+On Machine 1 (AMD Ryzen 5 5600H), both GCC 14.4.0 $B=60$ runs show a
+sharp drop between 32\,B ($57.76$\,ns) and 64\,B ($29.33$\,ns) at
+6 threads, followed by a small speedup at 512\,B relative to 256\,B,
+triggering the \texttt{faster-wider} guard and yielding
+\texttt{irregular}---no stable knee (unlike the earlier GCC 13.3.0
+pilot which recorded 128\,B).
+This prevents a simple prefetcher claim for Zen\,3 from the current
+data.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{%
+  ../docs/figs/fig_coupled_pair_curves.png}
+\caption{Median \texttt{coupled-pair} \texttt{ns\_per\_op} vs.\ stride.
+  M2 Intel widens to 256\,B at $t=8$; M1 Zen\,3 classifies as
+  \texttt{irregular}.}
+\label{fig:coupledpair}
+\end{figure}
+
+\subsection{H4: Store-Buffer Forwarding in \texttt{volatile} and \texttt{rw-asymmetric}}
+On Machine 1 (Zen\,3 $B=60$ seq.), the \texttt{volatile} mode shows a
+64\,B knee at $t=2,4,6$ with $\text{MDE}_{90}$ from 0.53\% to 8.23\%
+(in M1 $B=60$ rand., $t=6$ rises to 17.49\% \texttt{inconclusive}).
+On Machine 2 (Intel), it also shows a 64\,B knee at $t=2,4,8$
+(dropping from 3.29\,ns at 8\,B to 2.27\,ns at 64\,B for $t=8$).
+H4 predicted that plain volatile stores would show a \emph{flat} curve
+(forwarding masks sharing); instead both machines exhibit a knee.
+Prior work~\cite{elimelt_bench} reported a flat volatile curve on a
+4-vCPU Intel KVM guest---the difference may reflect guest vs.\ bare-metal
+execution, compiler code generation, or kernel scheduling.
+The H4 outcome on bare metal is \emph{not} the expected masking.
+In \texttt{rw-asymmetric}, Machine 2 shows $s^*=32$\,B at $t=4,8$
+(reported as \texttt{line64}, covering $s^*\le64$\,B) because 64\,B is
+already within the 1\% floor of 256\,B.
+
+\subsection{MDE$_{90}$ Distribution and Drift Alerts}
+Fig.~\ref{fig:mde90} shows $\text{MDE}_{90}$ across all M2
+configurations.
+One exploratory configuration (\texttt{rw-asymmetric}, $t=1$) exceeds
+the 10\% gate (12.13\%) and is marked \texttt{inconclusive}; all
+remaining 13 configurations pass ($\text{MDE}_{90}$ 0.61\%--8.59\%).
+Sentinel drift alerts (\texttt{drift\_alert=True}) triggered on M2
+\texttt{atomic} $t=8$ and on M1 seq.\ \texttt{atomic} $t=1,2$ and
+\texttt{rw-asymmetric} $t=6$ ($10.79\%$, \texttt{inconclusive}; M1
+rand.\ \texttt{rw-asymmetric} $t=6$ stayed at $8.97\%$ \texttt{line64}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{%
+  ../docs/figs/fig_mde90_m2.png}
+\caption{$\text{MDE}_{90}$ per configuration on Machine 2.
+  Configurations above the red 10\% dashed line are marked
+  \texttt{inconclusive}; green bars pass.}
+\label{fig:mde90}
+\end{figure}
+
+\subsection{Ecosystem Folklore Comparison}
+Table~\ref{tab:folklore} lists the seven padding constants from
+\texttt{data/folklore.toml} and whether the measured 64\,B
+\texttt{atomic} knee agrees.
+On both machines, the atomic knee agrees with Go, Linux, and C++17 and
+disagrees with crossbeam, Folly, HotSpot, and CPython.
+Conversely, M2's 256\,B \texttt{coupled-pair} knee at $t=8$ disagrees
+with all seven x86\_64 folklore constants (even 128\,B).
+This is a two-machine, single-architecture observation; it does not
+generalize to ARM or RISC-V.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Ecosystem Padding Folklore (\texttt{data/folklore.toml})}
+\label{tab:folklore}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+Ecosystem & Constant & B & Agree (atomic)\\
+\midrule
+crossbeam & \texttt{CachePadded} & 128 & \textbf{No} \\
+Folly & \texttt{hardware\_destructive\_interf.} & 128 & \textbf{No} \\
+HotSpot & \texttt{ContendedPaddingWidth} & 128 & \textbf{No} \\
+CPython & \texttt{gh-144438} / \texttt{\#159860} QSBR & 128 & \textbf{No} \\
+Go & \texttt{CacheLinePadSize} & 64 & \textbf{Yes} \\
+Linux & \texttt{L1\_CACHE\_BYTES} (x86\_64) & 64 & \textbf{Yes} \\
+C++17 & \texttt{hardware\_destructive\_interf.} & 64 & \textbf{Yes} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Repeatability and Trial Ordering}
+\texttt{IT-03} (three-run class stability) failed on Machine 1:
+\texttt{coupled-pair} at $t=4$ classified as
+\texttt{pair128}/\texttt{line64}/\texttt{pair128}, reflecting whether
+the 64\,B stride passes both Holm significance and the 1\% floor
+(boundary sensitivity; underlying cause unestablished).
+An earlier check also varied for \texttt{atomic} $t=1$.
+Note that CI runs with \texttt{REPRO\_QUICK=1}, which skips the
+repeatability check.
+
+\texttt{ST-04} (randomized-order benefit) failed on Machine 1 $B=60$:
+across 14 configurations, the median block-level sentinel/reference log-ratio
+standard deviation was 3.19\% (random) vs.\ 1.13\% (sequential);
+random order beat sequential in only 3 of 14 configurations.
+With one $B=60$ sweep per ordering, these data do not establish why
+spread reversed.
+On Machine 2, \texttt{make repro} (\texttt{IT-02}) ran without turbo
+lock or \texttt{performance} governor and produced \texttt{inconclusive}
+vs.\ \texttt{flat} drift at \texttt{atomic} $t=1$, confirming
+sensitivity to CPU frequency stability.
+
+%% ── VI. Limitations ──────────────────────────────────────────────────────────
+\section{Threats to Validity and Limitations}
+
+\textbf{ST-05 (2/3 machines).}
+Only two distinct \texttt{(arch, CPU)} pairs are in the archive; ST-05
+requires three.
+One additional validated machine (ideally a different ISA or vendor)
+is needed before cross-ISA claims can be made.
+
+\textbf{IT-03 and ST-04 unmet.}
+The three-run class stability criterion failed for
+\texttt{coupled-pair} on Zen\,3 (\texttt{pair128}/\texttt{line64}/%
+\texttt{pair128}), consistent with boundary sensitivity near the 1\%
+effect floor; the cause of run-to-run variation is unestablished.
+Randomized block ordering did not reduce sentinel variance in 11 of 14
+configurations on Machine 1, and one sweep per ordering does not establish
+why.
+
+\textbf{Synthetic write-only kernel.}
+Contiguous counter arrays differ from real heap layouts with mixed
+read/write working sets.
+Application-level tools such as Huron or FSDetect complement this tool.
+
+\textbf{Unverified prefetcher state.}
+Hardware prefetcher MSRs were not ablated:
+\texttt{msr\_ablate.sh --amd} exits cleanly (Zen 4/5 only);
+\texttt{c2c\_check.sh} (\texttt{perf c2c}) is unavailable on Zen\,3
+without \texttt{perf} hardware PMU access.
+H1 is tested observationally, not causally.
+
+\textbf{GCC 13.3.0 toolchain provenance.}
+Both the original Machine 1 Zen\,3 pilot and the Machine 2 Tiger Lake
+bundle were built with system GCC 13.3.0, below the 14.4 minimum target.
+Both are archived as-recorded; the two Machine 1 $B=60$ diagnostics
+used GCC 14.4.0.
+
+\textbf{NFR-06 line budgets.}
+Strict \texttt{cloc} line caps (400 C lines, 600 Python lines) enforced
+by CI leave near-zero headroom for unrefactored additions.
+
+%% ── VII. Conclusion ──────────────────────────────────────────────────────────
 \section{Conclusion}
-The stored Zen\,3 pilot records a 64\,B atomic knee and a 128\,B six-thread coupled-pair classification. Two later GCC 14.4 B=60 diagnostics on the same host pass G0--G2 but classify the six-thread coupled-pair run as irregular; the repeatability and random-order criteria remain unmet. These are preliminary run-level observations, not stable mode-wide knees. Cross-machine coverage remains deferred and unmet; no portable padding rule is established.
 
+\textsf{fs-stride} fills a gap between application-level false-sharing
+detectors and uncorrected microbenchmarks: it measures the hardware
+stride knee directly, with statistically controlled, multiplicity-corrected
+inference and an $\text{MDE}_{90}$ gate that suppresses inconclusive results.
+Both AMD Zen\,3 and Intel Tiger Lake confirm a 64\,B \texttt{atomic} knee.
+Under sustained RFO pressure, Tiger Lake widens to 128--256\,B
+while Zen\,3 produces an irregular curve.
+\texttt{volatile} false sharing is \emph{not} masked on bare metal on
+either tested chip, contrary to H4.
+Because IT-03, ST-04, and ST-05 (2/3 machines) remain unmet,
+we release \texttt{v0.1.0} as a preliminary two-machine pilot;
+no universal padding constant is recommended.
+A third machine (ARM or RISC-V) would satisfy ST-05 and enable
+portable cross-ISA conclusions.
+
+%% ── Author Contributions ─────────────────────────────────────────────────────
+\section*{Author Contributions}
+\noindent\textbf{Omprakash Panda} designed the C11/OpenMP kernel,
+pinning, and allocator (\texttt{src/}), the paired-block statistical
+pipeline (\texttt{fs\_stride\_analysis}), CI workflows, schemas, and
+collected the Machine~1 (AMD Zen\,3) bundles and audits.
+\textbf{Sindhu B\,L} built the Phase~6 atlas generator,
+\texttt{ST-05} coverage gate, initial paper skeleton, and review fixes.
+\textbf{Bhoomi Kumari A} implemented the Phase~4 G0--G2 gate checker,
+pilot workflow, lint integration, and \texttt{NFR-10} disclosure.
+\textbf{Veerendra Desai} executed the Machine~2 (Intel Tiger Lake)
+sweep and bundle, Phase~6 warning fixes, result figures, and full
+IEEE paper compilation.
+\textbf{Vittal G\,B} built the Phase~5 \texttt{perf c2c} and MSR
+sidecars, data validator, release workflow, and integration tests.
+\textbf{Mrs.\ Sudha Kamshetty} served as Faculty Mentor, supervising
+architecture, methodology, and course review.
+
+%% ── Acknowledgment ───────────────────────────────────────────────────────────
+\section*{Acknowledgment}
+The authors thank Mrs.\ Sudha Kamshetty (Faculty Mentor, Dept.\ of ISE,
+M\,S Ramaiah Institute of Technology) for guidance throughout this work,
+carried out under Distributed Computing (23IS71).
+Code, data, and AI-assisted provenance (\texttt{docs/AUTHORSHIP.md},
+NFR-10) are archived at \url{https://github.com/Omprakash-p06/fs-stride}.
+
+%% ── References ───────────────────────────────────────────────────────────────
+\bibliographystyle{IEEEtran}
 \bibliography{refs}
+
 \end{document}

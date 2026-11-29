@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Release-age rule (AGENTS.md 13.5): only propose releases at least 14 days old.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: pip
+    directory: /analysis
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14

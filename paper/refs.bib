@@ -1,31 +1,33 @@
-@inproceedings{georges2007statistically,
+@inproceedings{georges2007,
   author    = {Georges, Andy and Buytaert, Dries and Eeckhout, Lieven},
   title     = {Statistically Rigorous Java Performance Evaluation},
-  booktitle = {Proceedings of the 22nd Annual ACM SIGPLAN Conference on Object-Oriented Programming, Systems, Languages, and Applications (OOPSLA)},
+  booktitle = {Proc.\ 22nd ACM SIGPLAN Conf.\ Object-Oriented Programming,
+               Systems, Languages, and Applications (OOPSLA)},
   year      = {2007},
   pages     = {57--76},
   publisher = {ACM}
 }
 
-@inproceedings{mytkowicz2009producing,
-  author    = {Mytkowicz, Todd and Diwan, Amer and Hauswirth, Matthias and Sweeney, Peter F.},
+@inproceedings{mytkowicz2009,
+  author    = {Mytkowicz, Todd and Diwan, Amer and Hauswirth, Matthias
+               and Sweeney, Peter F.},
   title     = {Producing Wrong Data Without Doing Anything Obviously Wrong!},
-  booktitle = {Proceedings of the 14th International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)},
+  booktitle = {Proc.\ 14th ACM ASPLOS},
   year      = {2009},
   pages     = {265--276},
   publisher = {ACM}
 }
 
-@inproceedings{kalibera2013rigorous,
+@inproceedings{kalibera2013,
   author    = {Kalibera, Tomas and Jones, Richard},
   title     = {Rigorous Benchmarking in Reasonable Time},
-  booktitle = {Proceedings of the 2013 International Symposium on Memory Management (ISMM)},
+  booktitle = {Proc.\ 2013 ACM ISMM},
   year      = {2013},
   pages     = {63--74},
   publisher = {ACM}
 }
 
-@article{holm1979simple,
+@article{holm1979,
   author  = {Holm, Sture},
   title   = {A Simple Sequentially Rejective Multiple Test Procedure},
   journal = {Scandinavian Journal of Statistics},
@@ -35,92 +37,160 @@
   year    = {1979}
 }
 
-@inproceedings{liu2011sheriff,
+@inproceedings{sheriff,
   author    = {Liu, Tongping and Berger, Emery D.},
-  title     = {Sheriff: Precise Detection and Automatic Mitigation of False Sharing},
-  booktitle = {Proceedings of the 2011 ACM International Conference on Object Oriented Programming Systems Languages and Applications (OOPSLA)},
+  title     = {Sheriff: Precise Detection and Automatic Mitigation
+               of False Sharing},
+  booktitle = {Proc.\ 2011 ACM OOPSLA},
   year      = {2011},
   pages     = {3--18},
   publisher = {ACM}
 }
 
-@inproceedings{liu2014predator,
+@inproceedings{predator,
   author    = {Liu, Tongping and Tian, Chen and Hu, Ziang and Berger, Emery D.},
   title     = {Predator: Predictive False Sharing Detection},
-  booktitle = {Proceedings of the 19th ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming (PPoPP)},
+  booktitle = {Proc.\ 19th ACM PPoPP},
   year      = {2014},
   pages     = {3--14},
   publisher = {ACM}
 }
 
-@inproceedings{luo2016cheetah,
-  author    = {Luo, Liang and Sriraman, Akshitha and Fugate, Brooke and Hu, Ziang and others},
+@inproceedings{laser,
+  author    = {Luo, Liang and Sriraman, Akshitha and Fugate, Brooke
+               and Hu, Ziang and others},
   title     = {Laser: Light, Accurate Sharing Detection and Repair},
-  booktitle = {Proceedings of the IEEE International Symposium on High Performance Computer Architecture (HPCA)},
+  booktitle = {Proc.\ IEEE HPCA},
   year      = {2016},
   pages     = {261--273},
   publisher = {IEEE}
 }
 
-@inproceedings{khan2019huron,
-  author    = {Khan, Tanvir Ahmed and Brown, Ian and Sriraman, Akshitha and Soundararajan, Niranjan and others},
+@inproceedings{huron,
+  author    = {Khan, Tanvir Ahmed and Brown, Ian and Sriraman, Akshitha
+               and Soundararajan, Niranjan and others},
   title     = {Huron: Hybrid False Sharing Detection and Repair},
-  booktitle = {Proceedings of the ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)},
+  booktitle = {Proc.\ ACM PLDI},
   year      = {2019},
   pages     = {453--468},
   publisher = {ACM}
 }
 
-@misc{crossbeam_cachepadded,
+@misc{crossbeam,
   author       = {{Crossbeam Contributors}},
-  title        = {\texttt{CachePadded}: Pad and align a value to the length of a cache line},
+  title        = {\texttt{CachePadded}: Pad and align a value to the
+                  length of a cache line},
   howpublished = {\url{https://docs.rs/crossbeam-utils/latest/crossbeam_utils/struct.CachePadded.html}},
   year         = {2025}
 }
 
-@misc{folly_cacheline,
+@misc{folly,
   author       = {{Meta Platforms}},
-  title        = {\texttt{folly::hardware\_destructive\_interference\_size} and \texttt{CacheLocality.h}},
+  title        = {\texttt{folly} \texttt{CacheLocality.h} and
+                  \texttt{hardware\_destructive\_interference\_size}},
   howpublished = {\url{https://github.com/facebook/folly}},
   year         = {2025}
 }
 
-@misc{hotspot_contended,
+@misc{hotspot,
   author       = {{OpenJDK}},
-  title        = {\texttt{jdk.internal.vm.annotation.Contended} and \texttt{ContendedPaddingWidth}},
+  title        = {\texttt{jdk.internal.vm.annotation.Contended} and
+                  \texttt{ContendedPaddingWidth}},
   howpublished = {\url{https://github.com/openjdk/jdk}},
   year         = {2025}
 }
 
-@misc{cpython_gh144438,
+@misc{cpython144438,
   author       = {{Python Software Foundation}},
-  title        = {CPython Issue \#144438 / PR \#159860: Cache-line padding in free-threaded builds},
+  title        = {CPython Issue \#144438: Cache-line padding in
+                  free-threaded builds},
   howpublished = {\url{https://github.com/python/cpython/issues/144438}},
   year         = {2026}
 }
 
-@misc{go_cacheline,
+@misc{cpython159860,
+  author       = {{Python Software Foundation}},
+  title        = {CPython Issue \#159860: Cache-line padding in
+                  free-threaded builds},
+  howpublished = {\url{https://github.com/python/cpython/issues/159860}},
+  year         = {2026}
+}
+
+@misc{go_cpu,
   author       = {{The Go Authors}},
   title        = {\texttt{internal/cpu/CacheLinePadSize}},
   howpublished = {\url{https://github.com/golang/go}},
   year         = {2025}
 }
 
-@misc{linux_cacheline,
+@misc{linux_kernel,
   author       = {{Linux Kernel Organization}},
-  title        = {\texttt{L1\_CACHE\_BYTES} and \texttt{\_\_cacheline\_aligned\_in\_smp}},
+  title        = {\texttt{L1\_CACHE\_BYTES} and
+                  \texttt{\_\_cacheline\_aligned\_in\_smp}},
   howpublished = {\url{https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git}},
   year         = {2025}
 }
 
+@misc{cpp17_std,
+  author       = {{ISO/IEC}},
+  title        = {ISO/IEC 14882:2017 -- Programming Language \texttt{C++}},
+  howpublished = {International Standard},
+  year         = {2017}
+}
+
 @manual{intel_sdm,
   author       = {{Intel Corporation}},
-  title        = {Intel 64 and IA-32 Architectures Optimization Reference Manual},
+  title        = {Intel 64 and IA-32 Architectures Optimization
+                  Reference Manual},
   year         = {2024}
 }
 
 @manual{amd_apm,
   author       = {{Advanced Micro Devices}},
-  title        = {Software Optimization Guide for AMD Family 19h Processors},
+  title        = {Software Optimization Guide for AMD Family 19h
+                  Processors},
   year         = {2023}
+}
+
+@inproceedings{sc13classifier,
+  author    = {Jayasena, S. and others},
+  title     = {Detection of False Sharing Using Machine Learning},
+  booktitle = {Proc.\ Int.\ Conf.\ High Performance Computing,
+               Networking, Storage and Analysis (SC'13)},
+  year      = {2013},
+  publisher = {ACM}
+}
+
+@inproceedings{fsdetect,
+  author    = {Patel and Biswas and Chaudhuri},
+  title     = {{FSDetect}: Hardware-Assisted False Sharing Detection},
+  booktitle = {Proc.\ 57th IEEE/ACM Int.\ Symp.\ Microarchitecture (MICRO)},
+  year      = {2024},
+  pages     = {823--839},
+  publisher = {IEEE}
+}
+
+@misc{elimelt_bench,
+  author       = {{elimelt}},
+  title        = {false-sharing-benchmark},
+  howpublished = {\url{https://github.com/elimelt/false-sharing-benchmark}},
+  year         = {2024}
+}
+
+@misc{perf_c2c,
+  author       = {Tang, Feng},
+  title        = {Linux \texttt{perf c2c} (\texttt{--double-cl}): Cacheline
+                  Contention Analysis},
+  howpublished = {\url{https://lore.kernel.org/r/20230214075823.246414-1-feng.tang@intel.com}},
+  year         = {2023}
+}
+
+@inproceedings{david2013sosp,
+  author    = {David, Tudor and Guerraoui, Rachid and Trigonakis, Vasileios},
+  title     = {Everything You Always Wanted to Know About Synchronization
+               but Were Afraid to Ask},
+  booktitle = {Proc.\ 24th ACM SOSP},
+  year      = {2013},
+  pages     = {33--48},
+  publisher = {ACM}
 }

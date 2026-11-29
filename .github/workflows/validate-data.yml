@@ -1,0 +1,50 @@
+name: validate-data
+
+on:
+  pull_request:
+    paths:
+      - "data/**"
+      - "scripts/validate_bundle.py"
+      - "schemas/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: validate data bundles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: analysis/requirements.lock
+      - name: Install validator dependencies
+        run: python -m pip install -r analysis/requirements.lock
+      # Reads PR data as plain files only: no PR code is executed, nothing is pushed.
+      - name: Validate bundles (schema, meta completeness, sentinel presence)
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          bundles=()
+          for dir in data/*/; do
+            [ -f "${dir}meta.json" ] || [ -f "${dir}raw.csv" ] || continue
+            bundles+=("${dir%/}")
+          done
+          if [ "${#bundles[@]}" -eq 0 ]; then
+            echo "no data bundles present; nothing to validate"
+            exit 0
+          fi
+          python scripts/validate_bundle.py "${bundles[@]}"
+          if [ -f docs/atlas.md ]; then
+            for dir in "${bundles[@]}"; do
+              name="${dir#data/}"
+              if ! grep -qF "$name" docs/atlas.md; then
+                echo "::error::bundle $name missing from docs/atlas.md"
+                exit 1
+              fi
+            done
+          fi

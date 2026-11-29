@@ -128,7 +128,8 @@ ST-01 failure rate on pure noise.
   Lake, disclosing both passing gates and unmet validation criteria.
 \end{itemize}
 All source code, schemas, archived bundles, and reproduction scripts are
-publicly hosted at \url{https://github.com/Omprakash-p06/fs-stride}.
+publicly archived in our repository~\cite{fsstride_repo}
+(\url{https://github.com/Omprakash-p06/fs-stride}).
 
 %% ── II. Related Work ─────────────────────────────────────────────────────────
 \section{Related Work}
@@ -623,29 +624,27 @@ portable cross-ISA conclusions.
 
 %% ── Author Contributions ─────────────────────────────────────────────────────
 \section*{Author Contributions}
-\noindent\textbf{Omprakash Panda} designed the C11/OpenMP kernel,
-pinning, and allocator (\texttt{src/}), the paired-block statistical
-pipeline (\texttt{fs\_stride\_analysis}), CI workflows, schemas, and
-collected the Machine~1 (AMD Zen\,3) bundles and audits.
-\textbf{Sindhu B\,L} built the Phase~6 atlas generator,
-\texttt{ST-05} coverage gate, initial paper skeleton, and review fixes.
-\textbf{Bhoomi Kumari A} implemented the Phase~4 G0--G2 gate checker,
-pilot workflow, lint integration, and \texttt{NFR-10} disclosure.
-\textbf{Veerendra Desai} executed the Machine~2 (Intel Tiger Lake)
-sweep and bundle, Phase~6 warning fixes, result figures, and full
-IEEE paper compilation.
-\textbf{Vittal G\,B} built the Phase~5 \texttt{perf c2c} and MSR
-sidecars, data validator, release workflow, and integration tests.
-\textbf{Mrs.\ Sudha Kamshetty} served as Faculty Mentor, supervising
-architecture, methodology, and course review.
+\noindent\textbf{Omprakash Panda}: C11/OpenMP kernel, pinning, and
+allocator (\texttt{src/}), statistical pipeline
+(\texttt{fs\_stride\_analysis}), CI workflows, schemas, Machine~1
+bundles, and audits.
+\textbf{Sindhu B\,L}: Phase~6 atlas generator, \texttt{ST-05} coverage
+gate, initial paper skeleton, and review fixes.
+\textbf{Bhoomi Kumari A}: Phase~4 G0--G2 gate checker, pilot workflow,
+lint integration, and \texttt{NFR-10} disclosure.
+\textbf{Veerendra Desai}: Machine~2 (Intel Tiger Lake) bundle, Phase~6
+warning fixes, figures, and full IEEE paper compilation.
+\textbf{Vittal G\,B}: Phase~5 \texttt{perf c2c} and MSR sidecars, data
+validator, release workflow, and integration tests.
+\textbf{Mrs.\ Sudha Kamshetty}: Faculty Mentor (architecture,
+methodology, and course review).
 
 %% ── Acknowledgment ───────────────────────────────────────────────────────────
 \section*{Acknowledgment}
 The authors thank Mrs.\ Sudha Kamshetty (Faculty Mentor, Dept.\ of ISE,
-M\,S Ramaiah Institute of Technology) for guidance throughout this work,
-carried out under Distributed Computing (23IS71).
-Code, data, and AI-assisted provenance (\texttt{docs/AUTHORSHIP.md},
-NFR-10) are archived at \url{https://github.com/Omprakash-p06/fs-stride}.
+M\,S Ramaiah Institute of Technology) for guidance under Distributed
+Computing (23IS71). Code, data, and AI-assisted provenance
+(\texttt{docs/AUTHORSHIP.md}, NFR-10) are archived in~\cite{fsstride_repo}.
 
 %% ── References ───────────────────────────────────────────────────────────────
 \bibliographystyle{IEEEtran}

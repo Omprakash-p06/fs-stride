@@ -39,3 +39,12 @@ jobs:
             exit 0
           fi
           python scripts/validate_bundle.py "${bundles[@]}"
+          if [ -f docs/atlas.md ]; then
+            for dir in "${bundles[@]}"; do
+              name="${dir#data/}"
+              if ! grep -qF "$name" docs/atlas.md; then
+                echo "::error::bundle $name missing from docs/atlas.md"
+                exit 1
+              fi
+            done
+          fi

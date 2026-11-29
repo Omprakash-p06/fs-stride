@@ -47,4 +47,12 @@ out="$(HITM_8=300 HITM_256=100 PERF="$TMP/perf" FS_STRIDE_BIN="$TMP/fs_stride" b
     fail "disagreeing oracle must exit 0"
 case "$out" in "oracle disagrees"*) ;; *) fail "expected 'oracle disagrees', got: $out" ;; esac
 
+out="$(HITM_8="1,000" HITM_256=100 PERF="$TMP/perf" FS_STRIDE_BIN="$TMP/fs_stride" bash "$SCRIPT" --out "$TMP/d.json")" ||
+    fail "comma-formatted HITM must parse cleanly"
+grep -q '"hitm_stride_8": 1000' "$TMP/d.json" || fail "failed to parse comma HITM count"
+
+if PERF="$TMP/perf" FS_STRIDE_BIN="$TMP/fs_stride" bash "$SCRIPT" --threads bad >/dev/null 2>&1; then
+    fail "non-numeric --threads must be rejected"
+fi
+
 echo "IT-06 PASS"

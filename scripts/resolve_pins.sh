@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -46,8 +47,13 @@ def when(stamp):
 
 
 def newest_action_release(repo):
-    releases = [r for r in get(f"{GITHUB_API}/repos/{repo}/releases") if not r["draft"] and not r["prerelease"]]
-    eligible = [r for r in releases if when(r["published_at"]) <= CUTOFF]
+    try:
+        data = get(f"{GITHUB_API}/repos/{repo}/releases")
+    except (urllib.error.URLError, json.JSONDecodeError, OSError) as exc:
+        print(f"warning: failed to resolve GitHub releases for {repo}: {exc}", file=sys.stderr)
+        return None
+    releases = [r for r in data if not r.get("draft") and not r.get("prerelease")]
+    eligible = [r for r in releases if r.get("published_at") and when(r["published_at"]) <= CUTOFF]
     return max(eligible, key=lambda r: when(r["published_at"]))["tag_name"] if eligible else None
 
 
@@ -59,9 +65,14 @@ def tag_sha(repo, tag):
 
 
 def newest_pypi_release(name):
+    try:
+        data = get(f"{PYPI_API}/{name}/json")
+    except (urllib.error.URLError, json.JSONDecodeError, OSError) as exc:
+        print(f"warning: failed to resolve PyPI releases for {name}: {exc}", file=sys.stderr)
+        return None
     best = None
-    for version, files in get(f"{PYPI_API}/{name}/json")["releases"].items():
-        files = [f for f in files if not f.get("yanked")]
+    for version, files in data.get("releases", {}).items():
+        files = [f for f in files if not f.get("yanked") and f.get("upload_time_iso_8601")]
         if not files or re.search(r"[a-zA-Z]", version):
             continue
         uploaded = min(when(f["upload_time_iso_8601"]) for f in files)
@@ -80,7 +91,12 @@ for path in sorted(Path(".github/workflows").glob("*.yml")):
         prefix, repo, sha, sep, current = m.groups()
         tag = newest_action_release(repo)
         if tag and tag != current:
-            changes.append((path, line, f"{prefix}{repo}@{tag_sha(repo, tag)}{sep}{tag}"))
+            try:
+                new_sha = tag_sha(repo, tag)
+            except (urllib.error.URLError, json.JSONDecodeError, KeyError, OSError) as exc:
+                print(f"warning: failed to resolve tag SHA for {repo}@{tag}: {exc}", file=sys.stderr)
+                continue
+            changes.append((path, line, f"{prefix}{repo}@{new_sha}{sep}{tag}"))
 
 lock = Path("analysis/requirements.lock")
 for line in lock.read_text(encoding="utf-8").splitlines():
@@ -94,11 +110,14 @@ for path, old, new in changes:
     print(f"--- {path}\n- {old}\n+ {new}")
 if APPLY:
     for path in {c[0] for c in changes}:
-        text = path.read_text(encoding="utf-8")
-        for p, old, new in changes:
-            if p == path:
-                text = text.replace(old, new)
-        path.write_text(text, encoding="utf-8")
+        repl = {old: new for p, old, new in changes if p == path}
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        out_lines = []
+        for ln in lines:
+            nl = "\n" if ln.endswith("\n") else ""
+            raw = ln[:-1] if nl else ln
+            out_lines.append(f"{repl.get(raw, raw)}{nl}")
+        path.write_text("".join(out_lines), encoding="utf-8")
     print(f"applied {len(changes)} update(s)")
 elif changes:
     print(f"dry run: {len(changes)} update(s) proposed; rerun with --apply to write")

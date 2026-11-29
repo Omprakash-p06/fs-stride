@@ -34,6 +34,10 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+case "$THREADS" in ''|*[!0-9]*) echo "invalid --threads: '$THREADS'" >&2; exit 2 ;; esac
+[ "$THREADS" -ge 2 ] || { echo "--threads must be >= 2" >&2; exit 2; }
+[ -n "$OUT" ] || { echo "--out cannot be empty" >&2; exit 2; }
+
 skip() {
     echo "skipped: $1"
     exit 0
@@ -52,11 +56,12 @@ hitm_for_stride() {
         --threads "$THREADS" --placements cores --blocks 3 --target-ms 50 \
         >/dev/null 2>"$TMP/record_$stride.err" || return 1
     "$PERF" c2c report -i "$data" --stdio 2>/dev/null |
-        awk -F: '/^[[:space:]]*Load (Local|Remote) HITM/ { gsub(/[[:space:]]/, "", $2); s += $2 } END { print s + 0 }'
+        awk -F: '/^[[:space:]]*Load (Local|Remote) HITM/ { gsub(/[[:space:],]/, "", $2); if ($2 ~ /^[0-9]+$/) s += $2 } END { print s + 0 }'
 }
 
 HITM_8="$(hitm_for_stride 8)" || skip "PMU unavailable for perf c2c record ($(head -n1 "$TMP/record_8.err" 2>/dev/null))"
 HITM_256="$(hitm_for_stride 256)" || skip "PMU unavailable for perf c2c record ($(head -n1 "$TMP/record_256.err" 2>/dev/null))"
+case "$HITM_8$HITM_256" in ''|*[!0-9]*) skip "unexpected non-integer HITM count ($HITM_8 / $HITM_256)" ;; esac
 
 if [ "$HITM_8" -gt 0 ] && [ "$HITM_8" -ge $((DROP_FACTOR * HITM_256)) ]; then
     VERDICT="agrees"

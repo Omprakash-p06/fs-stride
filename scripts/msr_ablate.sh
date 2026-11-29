@@ -49,7 +49,8 @@ cpuinfo_field() { awk -F': *' -v k="$1" '$1 ~ "^"k"[ \t]*$" { print $2; exit }' 
 VENDOR="$(cpuinfo_field vendor_id)"
 FAMILY="$(cpuinfo_field "cpu family")"
 MODEL="$(cpuinfo_field model)"
-NCPU="$(grep -c '^processor' "$CPUINFO" || true)"
+mapfile -t CPU_IDS < <(awk -F': *' '/^processor[ \t]*:/ { gsub(/[ \t]/, "", $2); print $2 }' "$CPUINFO")
+[ "${#CPU_IDS[@]}" -gt 0 ] || { echo "no processors found in $CPUINFO" >&2; exit 1; }
 
 if [ "$TARGET" = intel ]; then
     if [ "$VENDOR" != GenuineIntel ]; then
@@ -80,13 +81,18 @@ else
 fi
 
 if [ "$CONFIRM" -ne 1 ]; then
-    echo "[dry-run] would set MSR $MSR |= ${MASK:-<AMD_PREFETCH_MASK unset>} on $NCPU CPUs, run: ${*:-<no command>}, then restore the original values"
+    echo "[dry-run] would set MSR $MSR |= ${MASK:-<AMD_PREFETCH_MASK unset>} on ${#CPU_IDS[@]} CPUs, run: ${*:-<no command>}, then restore the original values"
     echo "[dry-run] no MSR was read or written; pass --confirm to apply"
     exit 0
 fi
 
 [ "$#" -gt 0 ] || { echo "--confirm requires a command after --" >&2; exit 2; }
 [ -n "$MASK" ] || { echo "AMD_PREFETCH_MASK must be set for --amd --confirm" >&2; exit 2; }
+case "$MASK" in
+    0x[0-9a-fA-F]* | [0-9]*) ;;
+    *) echo "invalid MSR bitmask: '$MASK'" >&2; exit 2 ;;
+esac
+case "${MASK#0x}" in *[!0-9a-fA-F]* | '') echo "invalid MSR bitmask: '$MASK'" >&2; exit 2 ;; esac
 [ "$(id -u)" -eq 0 ] || { echo "--confirm requires root" >&2; exit 1; }
 if ! command -v "$RDMSR" >/dev/null 2>&1 || ! command -v "$WRMSR" >/dev/null 2>&1; then
     echo "rdmsr/wrmsr (msr-tools) not found; modprobe msr" >&2
@@ -106,8 +112,10 @@ trap restore EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-for ((cpu = 0; cpu < NCPU; cpu++)); do
+for cpu in "${CPU_IDS[@]}"; do
     old="$("$RDMSR" -p "$cpu" -x "$MSR")"
+    old="${old#0x}"
+    old="${old//[[:space:]]/}"
     SAVED[cpu]="$old"
     "$WRMSR" -p "$cpu" "$MSR" "$(printf '0x%x' $((0x$old | MASK)))"
 done

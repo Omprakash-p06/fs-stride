@@ -57,3 +57,19 @@ def test_package_creates_arch_cpu_utc_dir(bundle, tmp_path):
 def test_cli_fails_on_invalid_bundle(bundle):
     (bundle / "raw.csv").unlink()
     assert vb.main([str(bundle)]) == 1
+
+
+def test_missing_raw_column_is_reported(bundle):
+    lines = (bundle / "raw.csv").read_text("utf-8").splitlines()
+    # Drop last column (loadavg1) from header and rows.
+    dropped = [ln.rsplit(",", 1)[0] for ln in lines]
+    (bundle / "raw.csv").write_text("\n".join(dropped) + "\n", "utf-8")
+    errs = vb.validate(bundle)
+    assert any("missing column" in e and "loadavg1" in e for e in errs)
+
+
+def test_package_existing_dest_fails_cleanly(bundle, tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    assert vb.main([str(bundle), "--package", str(data)]) == 0
+    assert vb.main([str(bundle), "--package", str(data)]) == 1

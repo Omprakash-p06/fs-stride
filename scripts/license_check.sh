@@ -22,7 +22,7 @@ esac
 NEIGHBORS=(
     "khale/false-sharing|none (no license file)"
     "joemario/perf-c2c-usage-files|unconfirmed"
-    "perfgo/examples|Apache-2.0"
+    "perfgo/perfgo|Apache-2.0"
     "crossbeam-rs/crossbeam|MIT OR Apache-2.0"
     "facebook/folly|Apache-2.0"
     "plasma-umass/sheriff|GPL-2.0 / unverified"

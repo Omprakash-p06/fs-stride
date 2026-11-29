@@ -2,8 +2,9 @@
 """Validate (and optionally package) a data bundle (T16, FR-19, AGENTS.md 3.5).
 
 Checks that a run directory has meta.json, raw.csv, summary.json and report.md,
-that the JSON files match schemas/*.schema.json, and that every configuration
-in raw.csv has a `256_B` sentinel row. Reads data only; never executes it.
+that the JSON files match schemas/*.schema.json, that raw.csv satisfies the
+14-column schemas/raw.schema.json contract, and that every configuration has a
+`256_B` sentinel row. Reads data only; never executes it.
 
 Usage:
     python3 scripts/validate_bundle.py DIR [DIR ...]
@@ -24,9 +25,66 @@ import jsonschema
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("meta.json", "raw.csv", "summary.json", "report.md")
+RAW_COLS = (
+    "run_id",
+    "host",
+    "mode",
+    "stride",
+    "threads",
+    "placement",
+    "block",
+    "order",
+    "role",
+    "total_ops",
+    "elapsed_s",
+    "ns_per_op",
+    "cpus",
+    "loadavg1",
+)
+CPUS_RE = re.compile(r"^[0-9]+(;[0-9]+)*$")
+
+
+def _validate_raw(bundle: Path) -> list[str]:
+    try:
+        with (bundle / "raw.csv").open(encoding="utf-8", newline="") as fh:
+            reader = csv.DictReader(fh)
+            cols = reader.fieldnames or []
+            missing = [c for c in RAW_COLS if c not in cols]
+            if missing:
+                return [f"raw.csv missing column(s): {', '.join(missing)}"]
+            rows = list(reader)
+    except (OSError, csv.Error) as exc:
+        return [f"raw.csv unreadable: {exc}"]
+    if not rows:
+        return ["raw.csv has no rows"]
+    configs: set[tuple[str, str, str]] = set()
+    sentinels: set[tuple[str, str, str]] = set()
+    for idx, r in enumerate(rows, start=2):
+        try:
+            stride = int(r["stride"])
+            threads = int(r["threads"])
+            block = int(r["block"])
+            elapsed = float(r["elapsed_s"])
+            ns_per_op = float(r["ns_per_op"])
+        except (TypeError, ValueError):
+            return [f"raw.csv invalid numeric value at line {idx}"]
+        if stride < 8 or stride % 8 != 0 or threads < 1 or block < 0:
+            return [f"raw.csv out-of-range field at line {idx}"]
+        if elapsed <= 0.0 or ns_per_op <= 0.0:
+            return [f"raw.csv non-positive timing at line {idx}"]
+        if r["role"] not in {"ref", "test", "sentinel"}:
+            return [f"raw.csv invalid role at line {idx}: {r['role']!r}"]
+        if not CPUS_RE.fullmatch(r["cpus"]):
+            return [f"raw.csv invalid cpus field at line {idx}: {r['cpus']!r}"]
+        key = (r["mode"], r["threads"], r["placement"])
+        configs.add(key)
+        if r["role"] == "sentinel" and stride == 256:
+            sentinels.add(key)
+    return [f"no 256_B sentinel for config {c}" for c in sorted(configs - sentinels)]
 
 
 def validate(bundle: Path) -> list[str]:
+    """Return a list of validation error strings (empty if bundle is valid)."""
     errors = [f"missing {name}" for name in FILES if not (bundle / name).is_file()]
     if errors:
         return errors
@@ -40,29 +98,22 @@ def validate(bundle: Path) -> list[str]:
             )
         except (jsonschema.ValidationError, json.JSONDecodeError) as exc:
             errors.append(f"{name}.json invalid: {str(exc).splitlines()[0]}")
-    with (bundle / "raw.csv").open(encoding="utf-8", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    configs = {(r["mode"], r["threads"], r["placement"]) for r in rows}
-    sentinels = {
-        (r["mode"], r["threads"], r["placement"])
-        for r in rows
-        if r["role"] == "sentinel" and r["stride"] == "256"
-    }
-    errors += [f"no 256_B sentinel for config {c}" for c in sorted(configs - sentinels)]
-    if not configs:
-        errors.append("raw.csv has no rows")
+    errors.extend(_validate_raw(bundle))
     return errors
 
 
 def package_name(bundle: Path) -> str:
-    """Return ARCH-CPU-UTC for a validated run directory."""
+    """Return sanitized ARCH-CPU-UTC for a validated run directory."""
     meta = json.loads((bundle / "meta.json").read_text("utf-8"))
     run_id = json.loads((bundle / "summary.json").read_text("utf-8"))["run_id"]
-    cpu = re.sub(r"[^a-z0-9]+", "-", meta["cpu_model"].lower()).strip("-")
-    return f"{meta['arch']}-{cpu}-{run_id.rsplit('-', 1)[-1]}"
+    arch = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(meta["arch"])).strip("-") or "unknown"
+    cpu = re.sub(r"[^a-z0-9]+", "-", str(meta["cpu_model"]).lower()).strip("-") or "cpu"
+    utc = re.sub(r"[^A-Za-z0-9_-]+", "", run_id.rsplit("-", 1)[-1]) or "run"
+    return f"{arch}-{cpu}-{utc}"
 
 
 def main(argv: list[str]) -> int:
+    """Validate and optionally package one or more benchmark run directories."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("bundles", nargs="+", type=Path)
     parser.add_argument("--package", type=Path, metavar="DATA_DIR")
@@ -75,7 +126,12 @@ def main(argv: list[str]) -> int:
         failed |= bool(errors)
         if not errors and args.package:
             dest = args.package / package_name(bundle)
-            dest.mkdir(parents=True, exist_ok=False)
+            try:
+                dest.mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                print(f"{bundle}: destination already exists: {dest}", file=sys.stderr)
+                failed = True
+                continue
             for name in FILES:
                 shutil.copy2(bundle / name, dest / name)
             print(f"packaged {dest}")

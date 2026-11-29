@@ -1,0 +1,179 @@
+{
+  "schema_version": "2.0",
+  "run_id": "omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T092724Z",
+  "host": "omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx",
+  "n_blocks": 5,
+  "alpha_fw": 0.01,
+  "m_primary": 5,
+  "effect_floor_pct": 1.0,
+  "mde90_gate_pct": 10.0,
+  "strict_h1": false,
+  "cells": [
+    {
+      "mode": "atomic",
+      "threads": 1,
+      "placement": "cores",
+      "stride": 256,
+      "role": "sentinel",
+      "n_blocks": 5,
+      "mean_log_ratio": 0.009630821660416344,
+      "sd": 0.0159793406175694,
+      "effect_pct": 0.9677347263323366,
+      "ci99_low_pct": -4.0775389205154555,
+      "ci99_high_pct": 6.278376733052404,
+      "p_raw": 0.12451504036884693,
+      "p_holm": null,
+      "primary": false,
+      "contended": false
+    },
+    {
+      "mode": "atomic",
+      "threads": 1,
+      "placement": "cores",
+      "stride": 8,
+      "role": "test",
+      "n_blocks": 5,
+      "mean_log_ratio": 0.005705232109218375,
+      "sd": 0.02720368100390671,
+      "effect_pct": 0.572153794069763,
+      "ci99_low_pct": -7.83250531270977,
+      "ci99_high_pct": 9.743225126122802,
+      "p_raw": 0.33175999604885115,
+      "p_holm": 0.33175999604885115,
+      "primary": false,
+      "contended": false
+    },
+    {
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "stride": 256,
+      "role": "sentinel",
+      "n_blocks": 5,
+      "mean_log_ratio": 0.004234028611316174,
+      "sd": 0.014578863455606317,
+      "effect_pct": 0.4243004774429515,
+      "ci99_low_pct": -4.164227048307467,
+      "ci99_high_pct": 5.23252242633101,
+      "p_raw": 0.2757413687308542,
+      "p_holm": null,
+      "primary": false,
+      "contended": false
+    },
+    {
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "stride": 8,
+      "role": "test",
+      "n_blocks": 5,
+      "mean_log_ratio": 2.3783449226754323,
+      "sd": 0.019128749586911725,
+      "effect_pct": 978.7034704878275,
+      "ci99_low_pct": 914.49997994541,
+      "ci99_high_pct": 1046.9701333114826,
+      "p_raw": 5.021006231364717e-10,
+      "p_holm": 5.021006231364717e-10,
+      "primary": true,
+      "contended": true
+    }
+  ],
+  "configs": [
+    {
+      "mode": "atomic",
+      "threads": 1,
+      "placement": "cores",
+      "primary": false,
+      "knee_bytes": null,
+      "class": "flat",
+      "mde90_pct": 5.494236747293746,
+      "gate": "pass",
+      "drift_alert": false,
+      "reason": null
+    },
+    {
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "primary": true,
+      "knee_bytes": 16,
+      "class": "line64",
+      "mde90_pct": 5.0008702817088135,
+      "gate": "pass",
+      "drift_alert": false,
+      "reason": null
+    }
+  ],
+  "folklore": [
+    {
+      "ecosystem": "crossbeam_utils",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 128,
+      "agree": false
+    },
+    {
+      "ecosystem": "folly",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 128,
+      "agree": false
+    },
+    {
+      "ecosystem": "hotspot_jvm",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 128,
+      "agree": false
+    },
+    {
+      "ecosystem": "go_runtime",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 64,
+      "agree": false
+    },
+    {
+      "ecosystem": "linux_kernel",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 64,
+      "agree": false
+    },
+    {
+      "ecosystem": "cpp17_hardware_destructive_interference_size",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 64,
+      "agree": false
+    },
+    {
+      "ecosystem": "cpython_qsbr",
+      "arch": "x86_64",
+      "mode": "atomic",
+      "threads": 2,
+      "placement": "cores",
+      "measured_knee_bytes": 16,
+      "folklore_bytes": 128,
+      "agree": false
+    }
+  ]
+}

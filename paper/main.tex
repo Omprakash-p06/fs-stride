@@ -14,7 +14,7 @@
 \maketitle
 
 \begin{abstract}
-False sharing is usually avoided by padding to 64 or 128 bytes, but the padding distance that actually removes contention is a property of the machine, not of the folklore. We present \textsf{fs-stride}, an OpenMP counter benchmark that measures the smallest stride at which independent counters stop contending, using within-block paired log ratios, Holm-corrected one-sided tests at family-wise $\alpha = 0.01$, and a 90\%-power minimum-detectable-effect gate that marks noisy configurations inconclusive instead of reporting them. On one bare-metal AMD Ryzen 5 5600H (Zen\,3, 6 cores, 64\,B cache lines), serializing atomic read-modify-write counters show a clean 64\,B knee, while coupled-pair counters measure 128\,B in most repeats but 256\,B in one of three, so the coupled-pair knee is not yet a stable constant. We report the per-mode knees against the padding constants of seven ecosystems and identify the coupled-pair instability --- an effect close to the 1\% floor and sensitive to trial ordering --- as the open measurement question.
+This is a preliminary single-machine pilot, not a cross-machine result. We present \textsf{fs-stride}, an OpenMP counter benchmark that measures the smallest stride at which independent counters stop contending, using within-block paired log ratios, Holm-corrected one-sided tests at family-wise $\alpha = 0.01$, and a 90\%-power minimum-detectable-effect gate that marks noisy configurations inconclusive instead of reporting them. The stored pilot on one bare-metal AMD Ryzen 5 5600H (Zen\,3, 6 cores, 64\,B cache lines) recorded a 64\,B atomic knee and a six-thread coupled-pair `pair128` classification, but it used GCC 13.3, below the required compiler minimum. A GCC 14.4 full-mode run passes schema validation and G0--G2, while a three-run repeatability check still fails: classes vary for atomic at one thread and coupled-pair at four threads. The GCC 14.4 order comparison also fails ST-04's criterion: random order has greater sentinel spread than sequential order. No stable per-mode knee is established. G3/ST-05 coverage is deferred and not met: two additional validated machine bundles are unavailable, the gate is not waived, and no cross-machine claim is made.
 \end{abstract}
 
 \section*{Acknowledgments}
@@ -28,28 +28,32 @@ Padding constants for false-sharing avoidance are copied between ecosystems rath
 Counters are allocated with \texttt{posix\_memalign} to a page multiple. Each cell runs a time-capped chunked loop of 65{,}536 operations at a 50\,ms target after an OpenMP barrier, and \texttt{ns\_per\_op} is \texttt{elapsed\_s} $\times 10^9 \times$ threads / total operations. Thirty randomized blocks (block 0 warm-up) each contain one seeded Fisher--Yates permutation of all cells plus one \texttt{256\_B} sentinel per configuration. Inference is a within-block paired log ratio $\ln(y_{s,b}/y_{256,b})$ with a one-sided paired $t$-test, Holm correction over the fixed family of $m = 5$ primary strides (8--128\,B), a 1\% practical effect floor, and a simultaneous 99\% Bonferroni interval. A configuration is \emph{inconclusive} when its sentinel 90\%-power MDE exceeds 10\%; the knee is the smallest stride at or above which nothing is contended.
 
 \section{Results}
-Measured on AMD Ryzen 5 5600H with Radeon Graphics (x86\_64, 6 physical cores, SMT on, kernel 7.0.0-44-generic, \texttt{performance} governor, $B = 30$, seed 42):
+The stored pilot was measured on AMD Ryzen 5 5600H with Radeon Graphics (x86\_64, 6 physical cores, SMT on, kernel 7.0.0-44-generic, \texttt{performance} governor, $B = 30$, seed 42). Its compiler was GCC 13.3, below the repository's required GCC 14.4 minimum, so the table is a descriptive record rather than a conforming result.
 
-\begin{tabular}{lllll}
+\begin{tabular}{lrrl}
 \toprule
-Machine & Mode & Threads & Knee (B) & Class \\
+Mode & Threads & Pilot knee (B) & Class \\
 \midrule
- Ryzen 5 5600H (Zen\,3) & \texttt{atomic} & 6 & 64 & line64 \\
- Ryzen 5 5600H (Zen\,3) & \texttt{coupled-pair} & 6 & 128 & pair128 \\
+\texttt{atomic} & 6 & 64 & line64 \\
+\texttt{coupled-pair} & 6 & 128 & pair128 \\
 \bottomrule
 \end{tabular}
 
-Atomic read-modify-write counters are fully contended at 8--32\,B ($+119\%$ to $+195\%$ versus the 256\,B reference) and clean from 64\,B onward, giving a 64\,B coherency knee reproducible in every run. Coupled-pair counters are fully contended at 8--32\,B but carry a small, consistent residual at 64\,B ($+1.68\%$ at 4 threads, $+1.45\%$ at 6 threads, 99\% intervals excluding zero), so their knee is 128\,B in two of three repeated runs. The third repeat placed the knee at 256\,B, and a sequential-order run classified the same configuration as \emph{irregular} because stride 512\,B then became significantly faster than the 256\,B reference. Since the repeatability check requires the same class in three of three runs, the coupled-pair knee does not yet satisfy it: the residual at 64\,B is only 1.4\%, barely above the pre-registered 1\% effect floor, and the 128\,B cell is likewise within a few percent of the reference. We therefore report the coupled-pair knee as unresolved rather than as a stable microarchitectural constant. The atomic knee is unaffected: it is 64\,B in every run performed.
+The table gives the stored pilot bundle's classifications at six threads; it does not establish cross-machine behavior. In that run, atomic read-modify-write counters are fully contended at 8--32\,B ($+119\%$ to $+195\%$ versus the 256\,B reference) and clean from 64\,B onward. For coupled-pair at six threads, the pilot's residual at 64\,B is $+1.45\%$ (99\% interval excludes zero), while 128\,B is clean, yielding the observed \texttt{pair128} classification.
+
+An AI-executed GCC 14.4 full-mode run passed schema validation and G0--G2 (G0 ratio 11.028; G1 2/2 primary configurations; G2 all four modes). It classified coupled-pair at both four and six threads as \texttt{line64}. However, the three-run GCC 14.4 repeatability check failed first at atomic, one thread (`flat`, `inconclusive`, `inconclusive`). Across those same repeats, atomic at four threads varied (`inconclusive`, \texttt{line64}, \texttt{line64}) and coupled-pair at four threads varied (`pair128`, \texttt{line64}, \texttt{line64}); coupled-pair at six threads was \texttt{line64} in all three. The original GCC 13.3 repeats also failed IT-03 for coupled-pair at four threads (`wider`, `pair128`, `pair128`). The GCC 14.4 run remains under `results/`, not in the canonical data bundle. These observations do not support a stable mode-wide knee or padding recommendation.
+
+The GCC 14.4 ST-04 comparison found median per-configuration sentinel standard deviations of 11.24\% under random order and 4.91\% under sequential order on the paired log-ratio scale. Because random order had the larger spread, this comparison did not meet ST-04's criterion.
 
 \section{Folklore Comparison}
-Against the seven ecosystems' padding constants, the 64\,B atomic knee agrees with Go, the Linux kernel and C++17 (3 of 7), and disagrees with the 128\,B constants of crossbeam, Folly, HotSpot and CPython (4 of 7). On this machine a 128\,B pad is not required to remove atomic contention. The coupled-pair measurement was not repeatable enough to support a padding recommendation either way.
+For the descriptive stored-pilot atomic result, the 64\,B classification agrees with Go, the Linux kernel and C++17 (3 of 7), and differs from the 128\,B constants of crossbeam, Folly, HotSpot and CPython (4 of 7). This is a single-machine comparison using a nonconforming compiler; it does not validate those constants across machines. The coupled-pair result does not support a padding recommendation.
 
 \section{Limitations}
 % See docs/limitations.md for the full list.
-The kernel is a write-only counter pattern, so real programs with richer access patterns may behave differently. The store-buffer-forwarding caveat applies to the \texttt{volatile} control. Results cover one machine and one kernel (multi-machine coverage is pending), and prefetcher state was not ablated with an MSR sidecar. Heap adjacency in real programs differs from the contiguous benchmark buffer.
+The kernel is a write-only counter pattern, so real programs with richer access patterns may behave differently. The store-buffer-forwarding caveat applies to the \texttt{volatile} control. Results cover one machine and one kernel. G3/ST-05 coverage is deferred and not met: two additional distinct, validated machine bundles are unavailable; the gate is not waived, and this preliminary draft makes no cross-machine claim. The only bundle stored in \texttt{data/} used GCC 13.3, below the required minimum. Schema-valid GCC 14.4 runs pass G0--G2 but remain in \texttt{results/}; the three-run IT-03 recheck fails, and the random/sequential comparison does not meet ST-04's criterion. Prefetcher state was not ablated with an MSR sidecar, and heap adjacency in real programs differs from the contiguous benchmark buffer.
 
 \section{Conclusion}
-Serializing atomic counters measure a stable 64\,B false-sharing distance on Zen\,3. Coupled-pair traffic measures 128\,B in most repeats but 256\,B in one, at effect sizes close to the noise floor; pinning that regime down requires further repeats and cross-machine coverage. The gap between the two regimes, rather than a single padding constant, is what a portable padding rule has to respect.
+The stored Zen\,3 pilot records a 64\,B atomic knee and a 128\,B six-thread coupled-pair classification, but GCC 14.4 revalidation shows that the registered repeatability and order-randomization criteria remain unmet. These are preliminary run-level observations, not stable mode-wide knees. Cross-machine coverage remains deferred and unmet; no portable padding rule is established.
 
 \bibliography{refs}
 \end{document}

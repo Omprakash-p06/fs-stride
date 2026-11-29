@@ -86,8 +86,10 @@ paper:
 		latexmk -pdf -interaction=nonstopmode paper/main.tex; \
 	elif command -v pdflatex >/dev/null 2>&1; then \
 		pdflatex -interaction=nonstopmode paper/main.tex && pdflatex -interaction=nonstopmode paper/main.tex; \
+	elif command -v tectonic >/dev/null 2>&1; then \
+		tectonic paper/main.tex; \
 	else \
-		echo "TeX Live not installed; install texlive-latex-base texlive-latex-extra texlive-fonts-recommended latexmk" >&2; exit 2; \
+		echo "No LaTeX engine found; install TeX Live or Tectonic" >&2; exit 2; \
 	fi
 
 clean:

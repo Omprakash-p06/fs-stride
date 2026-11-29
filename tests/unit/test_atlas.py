@@ -34,7 +34,12 @@ def test_atlas_generates_outputs(tmp_path):
     )
     assert r.returncode == 0, r.stderr
     assert out_md.is_file()
-    assert "bundle1" in out_md.read_text()
+    atlas = out_md.read_text()
+    assert atlas.startswith("# fs-stride measured-knee atlas\n")
+    assert "Generated from 1 data bundle(s)." in atlas
+    assert "bundle1" in atlas
+    assert "ST-05 coverage: **DEFERRED (NOT MET)** — 1/3 distinct" in atlas
+    assert "Cross-machine claims are not supported by this coverage." in atlas
 
 
 def test_atlas_check_fails_below_three():

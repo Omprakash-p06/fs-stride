@@ -93,7 +93,9 @@ fi
 mkdir -p "$OUTDIR"
 
 if [ -z "$THREADS_LIST" ]; then
-    PHYS="$("$BIN" --print-meta | "$PYTHON" -c 'import json,sys; print(json.load(sys.stdin).get("physical_cores",""))')"
+    _pmeta="$("$BIN" --print-meta 2>/dev/null)" || _pmeta=""
+    PHYS="$(printf '%s' "$_pmeta" | "$PYTHON" -c 'import json,sys; print(json.load(sys.stdin).get("physical_cores",""))' 2>/tmp/phys.err)" || { echo "could not parse --print-meta: $(cat /tmp/phys.err 2>/dev/null)" >&2; echo "raw: $_pmeta" >&2; exit 3; }
+    case "$PHYS" in ''|*[!0-9]*) echo "could not detect physical core count (got '$PHYS')" >&2; echo "raw: $_pmeta" >&2; exit 3 ;; esac
     [ -n "$PHYS" ] || { echo "could not detect physical core count" >&2; exit 3; }
     t=1
     while [ "$t" -le "$PHYS" ]; do

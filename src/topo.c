@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "fs_stride.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -31,16 +34,14 @@ static int parse_mask(const char *s, uint8_t *bm, int *min_id) {
     return cnt;
 }
 
-static void read_hybrid(const char *root, const char *sub, char *out, size_t cap) {
+static int read_hybrid(const char *root, const char *sub, char *out, size_t cap) {
     char p[512];
     snprintf(p, sizeof(p), "%s/%s/cpus", root, sub);
-    if (read_str(p, out, cap) != 0) {
-        snprintf(p, sizeof(p), "%s/../%s/cpus", root, sub);
-        if (read_str(p, out, cap) != 0) {
-            snprintf(p, sizeof(p), "%s/../../%s/cpus", root, sub);
-            read_str(p, out, cap);
-        }
-    }
+    if (read_str(p, out, cap) == 0) return 0;
+    snprintf(p, sizeof(p), "%s/../%s/cpus", root, sub);
+    if (read_str(p, out, cap) == 0) return 0;
+    snprintf(p, sizeof(p), "%s/../../%s/cpus", root, sub);
+    return read_str(p, out, cap);
 }
 
 static int cmp_cpu(const void *a, const void *b) { return ((const cpu_info_t *)a)->cpu_id - ((const cpu_info_t *)b)->cpu_id; }
@@ -55,7 +56,8 @@ int topo_load(topo_t *topo, const char *sysfs_root) {
     snprintf(topo->e_core_list, sizeof(topo->e_core_list), "unknown");
     uint8_t p_bm[FS_MAX_CPUS] = {0};
     char pbuf[256] = {0}, ebuf[256] = {0}, path[512], buf[256];
-    read_hybrid(root, "cpu_core", pbuf, sizeof(pbuf));
+    if (read_hybrid(root, "cpu_core", pbuf, sizeof(pbuf)) != 0)
+        fprintf(stderr, "warning: cpu_core/cpus not found under %s; treating all cores as P-cores\n", root);
     read_hybrid(root, "cpu_atom", ebuf, sizeof(ebuf));
     if (pbuf[0]) {
         topo->has_hybrid = 1; parse_mask(pbuf, p_bm, NULL);

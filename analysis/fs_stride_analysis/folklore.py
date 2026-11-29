@@ -11,7 +11,9 @@ def load_folklore(path: Path) -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
-def _norm_arch(arch: str) -> str:
+def _norm_arch(arch: str) -> str | None:
+    if not arch:
+        return None
     a = arch.lower()
     if a in {"x86_64", "amd64", "x86-64"}:
         return "x86_64"
@@ -19,7 +21,7 @@ def _norm_arch(arch: str) -> str:
         return "aarch64"
     if a == "s390x":
         return "s390x"
-    return "x86_64"
+    return None
 
 
 def _matches_folklore(measured: int | None, expected: int | str) -> bool | None:
@@ -36,6 +38,8 @@ def _matches_folklore(measured: int | None, expected: int | str) -> bool | None:
 def compare(configs: list[dict], folklore: dict, arch: str) -> list[dict]:
     """Join measured knees against all 7 ecosystems for target architecture."""
     norm = _norm_arch(arch)
+    if norm is None:
+        return []
     targets = (
         [c for c in configs if c["primary"]]
         or [c for c in configs if c["mode"] in {"atomic", "coupled-pair"}]

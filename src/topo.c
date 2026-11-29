@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "fs_stride.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -31,10 +34,14 @@ static int parse_mask(const char *s, uint8_t *bm, int *min_id) {
     return cnt;
 }
 
-static void read_hybrid(const char *root, const char *sub, char *out, size_t cap) {
+static int read_hybrid(const char *root, const char *sub, char *out, size_t cap) {
     char p[512];
     snprintf(p, sizeof(p), "%s/%s/cpus", root, sub);
-    if (read_str(p, out, cap) != 0) { snprintf(p, sizeof(p), "%s/../%s/cpus", root, sub); read_str(p, out, cap); }
+    if (read_str(p, out, cap) == 0) return 0;
+    snprintf(p, sizeof(p), "%s/../%s/cpus", root, sub);
+    if (read_str(p, out, cap) == 0) return 0;
+    snprintf(p, sizeof(p), "%s/../../%s/cpus", root, sub);
+    return read_str(p, out, cap);
 }
 
 static int cmp_cpu(const void *a, const void *b) { return ((const cpu_info_t *)a)->cpu_id - ((const cpu_info_t *)b)->cpu_id; }
@@ -49,7 +56,8 @@ int topo_load(topo_t *topo, const char *sysfs_root) {
     snprintf(topo->e_core_list, sizeof(topo->e_core_list), "unknown");
     uint8_t p_bm[FS_MAX_CPUS] = {0};
     char pbuf[256] = {0}, ebuf[256] = {0}, path[512], buf[256];
-    read_hybrid(root, "cpu_core", pbuf, sizeof(pbuf));
+    if (read_hybrid(root, "cpu_core", pbuf, sizeof(pbuf)) != 0)
+        fprintf(stderr, "warning: cpu_core/cpus not found under %s; treating all cores as P-cores\n", root);
     read_hybrid(root, "cpu_atom", ebuf, sizeof(ebuf));
     if (pbuf[0]) {
         topo->has_hybrid = 1; parse_mask(pbuf, p_bm, NULL);
@@ -94,9 +102,11 @@ int topo_load(topo_t *topo, const char *sysfs_root) {
     return 0;
 }
 
-static const topo_t *g_topo = NULL;
-static int cmp_pick(const void *pa, const void *pb) {
-    const cpu_info_t *a = &g_topo->cpus[*(const int *)pa], *b = &g_topo->cpus[*(const int *)pb];
+/* Comparator for topo_pick. Takes the topo pointer via qsort_r's arg so the
+   function is reentrant (no file-scope g_topo). Linux/glibc only target. */
+static int cmp_pick(const void *pa, const void *pb, void *arg) {
+    const topo_t *topo = (const topo_t *)arg;
+    const cpu_info_t *a = &topo->cpus[*(const int *)pa], *b = &topo->cpus[*(const int *)pb];
     if (a->package_id != b->package_id) return a->package_id - b->package_id;
     if (a->core_id != b->core_id) return a->core_id - b->core_id;
     return (a->smt_rank != b->smt_rank) ? (a->smt_rank - b->smt_rank) : (a->cpu_id - b->cpu_id);
@@ -108,7 +118,7 @@ int topo_pick(const topo_t *topo, fs_placement_t placement, fs_mode_t mode, int 
     for (int i = 0; i < topo->n_cpus; i++)
         if (topo->cpus[i].online && topo->cpus[i].is_p_core && (placement == FS_PLACE_SMT_SIBLING || !topo->cpus[i].smt_rank)) idx[n++] = i;
     if (!n || (!oversubscribe && n < threads)) return -1;
-    g_topo = topo; qsort(idx, (size_t)n, sizeof(int), cmp_pick);
+    qsort_r(idx, (size_t)n, sizeof(int), cmp_pick, (void *)topo);
     if (placement == FS_PLACE_SPREAD && topo->n_packages > 1) {
         int picked[FS_MAX_CPUS], used[FS_MAX_CPUS] = {0}, out = 0;
         for (int prog = 1; out < n && prog;) {

@@ -63,6 +63,10 @@ case "$TARGET_MS" in ''|*[!0-9]*) echo "invalid --target-ms: '$TARGET_MS'" >&2; 
 case "$BLOCKS" in ''|*[!0-9]*) echo "invalid --blocks: '$BLOCKS'" >&2; exit 2 ;; esac
 case "$SEED" in ''|*[!0-9]*) echo "invalid --seed: '$SEED'" >&2; exit 2 ;; esac
 
+PYTHON="${PYTHON:-}"
+if [ -z "$PYTHON" ]; then
+    if [ -x "$ROOT/.venv/bin/python3" ]; then PYTHON="$ROOT/.venv/bin/python3"; else PYTHON=python3; fi
+fi
 HOST="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo host)"
 HOST="${HOST//[^A-Za-z0-9._-]/-}"
 HOST="${HOST:-host}"
@@ -89,7 +93,9 @@ fi
 mkdir -p "$OUTDIR"
 
 if [ -z "$THREADS_LIST" ]; then
-    PHYS="$("$BIN" --print-meta | sed -n 's/.*"physical_cores":\([0-9][0-9]*\).*/\1/p')"
+    _pmeta="$("$BIN" --print-meta 2>/dev/null)" || _pmeta=""
+    PHYS="$(printf '%s' "$_pmeta" | "$PYTHON" -c 'import json,sys; print(json.load(sys.stdin).get("physical_cores",""))' 2>/tmp/phys.err)" || { echo "could not parse --print-meta: $(cat /tmp/phys.err 2>/dev/null)" >&2; echo "raw: $_pmeta" >&2; exit 3; }
+    case "$PHYS" in ''|*[!0-9]*) echo "could not detect physical core count (got '$PHYS')" >&2; echo "raw: $_pmeta" >&2; exit 3 ;; esac
     [ -n "$PHYS" ] || { echo "could not detect physical core count" >&2; exit 3; }
     t=1
     while [ "$t" -le "$PHYS" ]; do
@@ -126,11 +132,6 @@ for t in "${_threads[@]}"; do
         CP_THREADS="${CP_THREADS:+$CP_THREADS,}$t"
     fi
 done
-
-PYTHON="${PYTHON:-}"
-if [ -z "$PYTHON" ]; then
-    if [ -x "$ROOT/.venv/bin/python3" ]; then PYTHON="$ROOT/.venv/bin/python3"; else PYTHON=python3; fi
-fi
 
 {
     echo "# fs-stride environment log (AGENTS.md 4.7)"

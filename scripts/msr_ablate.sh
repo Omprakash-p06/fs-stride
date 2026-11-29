@@ -88,10 +88,13 @@ fi
 [ "$#" -gt 0 ] || { echo "--confirm requires a command after --" >&2; exit 2; }
 [ -n "$MASK" ] || { echo "AMD_PREFETCH_MASK must be set for --amd --confirm" >&2; exit 2; }
 [ "$(id -u)" -eq 0 ] || { echo "--confirm requires root" >&2; exit 1; }
-command -v "$RDMSR" >/dev/null 2>&1 && command -v "$WRMSR" >/dev/null 2>&1 ||
-    { echo "rdmsr/wrmsr (msr-tools) not found; modprobe msr" >&2; exit 1; }
+if ! command -v "$RDMSR" >/dev/null 2>&1 || ! command -v "$WRMSR" >/dev/null 2>&1; then
+    echo "rdmsr/wrmsr (msr-tools) not found; modprobe msr" >&2
+    exit 1
+fi
 
 SAVED=()
+# shellcheck disable=SC2329
 restore() {
     local cpu
     for cpu in "${!SAVED[@]}"; do

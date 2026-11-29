@@ -11,7 +11,7 @@ SRCS := src/main.c src/topo.c src/alloc.c src/kernel.c
 HDRS := src/fs_stride.h
 BIN := fs_stride
 
-.PHONY: help all build lint test test-asm test-sim smoke sweep repro submit-bundle clean
+.PHONY: help all build lint test test-asm test-sim smoke sweep repro atlas paper coverage submit-bundle clean
 
 help:
 	@echo "Targets: build all smoke sweep test test-asm test-sim repro lint submit-bundle clean"
@@ -33,7 +33,7 @@ lint:
 		echo "clang not installed; skipped clang -Werror check"; \
 	fi
 	@if command -v ruff >/dev/null 2>&1 || $(PYTHON) -m ruff --version >/dev/null 2>&1; then \
-		$(PYTHON) -m ruff check analysis/ tests/ scripts/check_gates.py scripts/validate_bundle.py && $(PYTHON) -m ruff format --check analysis/ tests/ scripts/check_gates.py scripts/validate_bundle.py; \
+		$(PYTHON) -m ruff check analysis/ tests/ scripts/check_gates.py scripts/validate_bundle.py scripts/gen_atlas.py scripts/check_coverage.py && $(PYTHON) -m ruff format --check analysis/ tests/ scripts/check_gates.py scripts/validate_bundle.py scripts/gen_atlas.py scripts/check_coverage.py; \
 	fi
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		shellcheck scripts/*.sh tests/unit/*.sh tests/integration/*.sh; \
@@ -74,6 +74,21 @@ repro: build
 submit-bundle:
 	@test -n "$(RUN)" || { echo "usage: make submit-bundle RUN=results/<RUN>" >&2; exit 2; }
 	$(PYTHON) scripts/validate_bundle.py "$(RUN)" --package data
+
+atlas:
+	$(PYTHON) scripts/gen_atlas.py
+
+coverage:
+	$(PYTHON) scripts/check_coverage.py
+
+paper:
+	@if command -v latexmk >/dev/null 2>&1; then \
+		latexmk -pdf -interaction=nonstopmode paper/main.tex; \
+	elif command -v pdflatex >/dev/null 2>&1; then \
+		pdflatex -interaction=nonstopmode paper/main.tex && pdflatex -interaction=nonstopmode paper/main.tex; \
+	else \
+		echo "TeX Live not installed; install texlive-latex-base texlive-latex-extra texlive-fonts-recommended latexmk" >&2; exit 2; \
+	fi
 
 clean:
 	rm -f $(BIN) /tmp/fs_stride /tmp/fs_stride_san /tmp/fs_stride_gcc_lint /tmp/fs_stride_clang_lint /tmp/test_alloc /tmp/test_layout /tmp/omp_probe /tmp/omp_probe.c

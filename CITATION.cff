@@ -31,7 +31,7 @@ repository-code: "https://github.com/Omprakash-p06/fs-stride"
 url: "https://github.com/Omprakash-p06/fs-stride"
 license: MIT
 version: 0.1.0
-date-released: "2026-11-29"
+date-released: "2026-11-30"
 keywords:
   - false sharing
   - cache line

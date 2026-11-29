@@ -14,36 +14,42 @@
 \maketitle
 
 \begin{abstract}
-Placeholder abstract. Fill after atlas (>=3 machines) is generated.
+False sharing is usually avoided by padding to 64 or 128 bytes, but the padding distance that actually removes contention is a property of the machine, not of the folklore. We present \textsf{fs-stride}, an OpenMP counter benchmark that measures the smallest stride at which independent counters stop contending, using within-block paired log ratios, Holm-corrected one-sided tests at family-wise $\alpha = 0.01$, and a 90\%-power minimum-detectable-effect gate that marks noisy configurations inconclusive instead of reporting them. On one bare-metal AMD Ryzen 5 5600H (Zen\,3, 6 cores, 64\,B cache lines), serializing atomic read-modify-write counters show a clean 64\,B knee, while coupled-pair counters measure 128\,B in most repeats but 256\,B in one of three, so the coupled-pair knee is not yet a stable constant. We report the per-mode knees against the padding constants of seven ecosystems and identify the coupled-pair instability --- an effect close to the 1\% floor and sensitive to trial ordering --- as the open measurement question.
 \end{abstract}
 
 \section*{Acknowledgments}
 The authors thank Mrs. Sudha Kamshetty (sudha.k@msrit.edu, M S Ramaiah Institute of Technology) for mentorship and guidance. This work was carried out as part of the Distributed Computing course (subject code 23IS71) in the Department of Information Science and Engineering.
 
 \section{Introduction}
-Placeholder.
+Padding constants for false-sharing avoidance are copied between ecosystems rather than measured: 128\,B in crossbeam, Folly, HotSpot and CPython, 64\,B in Go, the Linux kernel and C++17. \textsf{fs-stride} measures the effective distance directly, and separates the coherency granularity seen by serializing read-modify-write traffic from the larger distance seen by request-for-ownership traffic that a prefetcher can amplify.
 
 \section{Method}
 % See docs/method.md for the full methodology.
+Counters are allocated with \texttt{posix\_memalign} to a page multiple. Each cell runs a time-capped chunked loop of 65{,}536 operations at a 50\,ms target after an OpenMP barrier, and \texttt{ns\_per\_op} is \texttt{elapsed\_s} $\times 10^9 \times$ threads / total operations. Thirty randomized blocks (block 0 warm-up) each contain one seeded Fisher--Yates permutation of all cells plus one \texttt{256\_B} sentinel per configuration. Inference is a within-block paired log ratio $\ln(y_{s,b}/y_{256,b})$ with a one-sided paired $t$-test, Holm correction over the fixed family of $m = 5$ primary strides (8--128\,B), a 1\% practical effect floor, and a simultaneous 99\% Bonferroni interval. A configuration is \emph{inconclusive} when its sentinel 90\%-power MDE exceeds 10\%; the knee is the smallest stride at or above which nothing is contended.
 
 \section{Results}
-Claims table (placeholder; populate from docs/atlas.md):
-\begin{tabular}{llll}
+Measured on AMD Ryzen 5 5600H with Radeon Graphics (x86\_64, 6 physical cores, SMT on, kernel 7.0.0-44-generic, \texttt{performance} governor, $B = 30$, seed 42):
+
+\begin{tabular}{lllll}
 \toprule
-Machine & Arch & Knee (B) & Class \\
+Machine & Mode & Threads & Knee (B) & Class \\
 \midrule
- TBD & TBD & TBD & TBD \\
+ Ryzen 5 5600H (Zen\,3) & \texttt{atomic} & 6 & 64 & line64 \\
+ Ryzen 5 5600H (Zen\,3) & \texttt{coupled-pair} & 6 & 128 & pair128 \\
 \bottomrule
 \end{tabular}
 
+Atomic read-modify-write counters are fully contended at 8--32\,B ($+119\%$ to $+195\%$ versus the 256\,B reference) and clean from 64\,B onward, giving a 64\,B coherency knee reproducible in every run. Coupled-pair counters are fully contended at 8--32\,B but carry a small, consistent residual at 64\,B ($+1.68\%$ at 4 threads, $+1.45\%$ at 6 threads, 99\% intervals excluding zero), so their knee is 128\,B in two of three repeated runs. The third repeat placed the knee at 256\,B, and a sequential-order run classified the same configuration as \emph{irregular} because stride 512\,B then became significantly faster than the 256\,B reference. Since the repeatability check requires the same class in three of three runs, the coupled-pair knee does not yet satisfy it: the residual at 64\,B is only 1.4\%, barely above the pre-registered 1\% effect floor, and the 128\,B cell is likewise within a few percent of the reference. We therefore report the coupled-pair knee as unresolved rather than as a stable microarchitectural constant. The atomic knee is unaffected: it is 64\,B in every run performed.
+
 \section{Folklore Comparison}
-Placeholder.
+Against the seven ecosystems' padding constants, the 64\,B atomic knee agrees with Go, the Linux kernel and C++17 (3 of 7), and disagrees with the 128\,B constants of crossbeam, Folly, HotSpot and CPython (4 of 7). On this machine a 128\,B pad is not required to remove atomic contention. The coupled-pair measurement was not repeatable enough to support a padding recommendation either way.
 
 \section{Limitations}
 % See docs/limitations.md for the full list.
+The kernel is a write-only counter pattern, so real programs with richer access patterns may behave differently. The store-buffer-forwarding caveat applies to the \texttt{volatile} control. Results cover one machine and one kernel (multi-machine coverage is pending), and prefetcher state was not ablated with an MSR sidecar. Heap adjacency in real programs differs from the contiguous benchmark buffer.
 
 \section{Conclusion}
-Placeholder.
+Serializing atomic counters measure a stable 64\,B false-sharing distance on Zen\,3. Coupled-pair traffic measures 128\,B in most repeats but 256\,B in one, at effect sizes close to the noise floor; pinning that regime down requires further repeats and cross-machine coverage. The gap between the two regimes, rather than a single padding constant, is what a portable padding rule has to respect.
 
 \bibliography{refs}
 \end{document}

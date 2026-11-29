@@ -46,7 +46,7 @@ fi
 
 LOADAVG="$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo unknown)"
 COMP_VER="$("$COMPILER" --version 2>/dev/null | head -n1 || echo "$COMPILER")"
-ATOMIC_OP="$(objdump -d "$BIN" 2>/dev/null | awk '/<chunk_atomic>:/,/^$/' | grep -E '\block\b|ldadd|ldxr' | head -n1 | sed 's/^[ \t]*//' || true)"
+ATOMIC_OP="$(objdump --disassemble=chunk_atomic "$BIN" 2>/dev/null | grep -E '\block\b|ldadd|ldxr' | head -n1 | sed 's/^[ \t]*//' || true)"
 [ -n "$ATOMIC_OP" ] || ATOMIC_OP="unknown"
 OMP_RT="$(ldd "$BIN" 2>/dev/null | awk '/libg?omp/ {print $1; exit}' || true)"
 [ -n "$OMP_RT" ] || OMP_RT="unknown"

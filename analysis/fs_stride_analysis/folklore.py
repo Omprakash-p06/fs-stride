@@ -19,7 +19,7 @@ def _norm_arch(arch: str) -> str:
         return "aarch64"
     if a == "s390x":
         return "s390x"
-    return "x86_64"
+    raise ValueError(f"unknown architecture: {arch!r}")
 
 
 def _matches_folklore(measured: int | None, expected: int | str) -> bool | None:

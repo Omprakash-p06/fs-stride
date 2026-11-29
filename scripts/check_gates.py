@@ -32,18 +32,27 @@ def _load_raw(path: Path) -> list[dict]:
 
 
 def check_g0(run_dir: Path) -> tuple[bool, str]:
-    """G0: atomic 2t cores stride-8 >= 1.5x slower than stride-256."""
+    """G0: atomic 2t cores stride-8 >= 1.5x slower than stride-256 and cpus pinned."""
     raw_path = run_dir / "raw.csv"
     if not raw_path.is_file():
         return False, "G0 FAIL: raw.csv not found"
     rows = _load_raw(raw_path)
     ns8: list[float] = []
     ns256: list[float] = []
+    bad_cpus: list[str] = []
     for r in rows:
         if r.get("block", "0") == "0" or r["mode"] != "atomic":
             continue
         if int(r["threads"]) != 2 or r["placement"] != "cores":
             continue
+        cpus_raw = r.get("cpus", "")
+        cpu_parts = [c.strip() for c in cpus_raw.split(";") if c.strip()]
+        if (
+            len(cpu_parts) != 2
+            or len(set(cpu_parts)) != 2
+            or not all(c.isdigit() for c in cpu_parts)
+        ):
+            bad_cpus.append(cpus_raw)
         try:
             ns = float(r["ns_per_op"])
         except (ValueError, KeyError):
@@ -54,6 +63,11 @@ def check_g0(run_dir: Path) -> tuple[bool, str]:
             ns8.append(ns)
         elif s == 256 and role == "ref":
             ns256.append(ns)
+    if bad_cpus:
+        return (
+            False,
+            f"G0 FAIL: invalid cpus pinning for atomic 2t cores (e.g. {bad_cpus[0]!r})",
+        )
     if not ns8 or not ns256:
         return (
             False,

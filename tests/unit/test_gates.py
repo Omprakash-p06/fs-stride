@@ -21,18 +21,28 @@ def _write_run(
     ns256: float,
     g1_pass: bool = True,
     include_g2: bool = True,
+    cpus: str = "0;1",
 ) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     with (run_dir / "raw.csv").open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(
-            ["mode", "stride", "threads", "placement", "block", "role", "ns_per_op"]
+            [
+                "mode",
+                "stride",
+                "threads",
+                "placement",
+                "block",
+                "role",
+                "ns_per_op",
+                "cpus",
+            ]
         )
-        w.writerow(["atomic", 8, 2, "cores", 0, "test", 1.0])  # warmup ignored
+        w.writerow(["atomic", 8, 2, "cores", 0, "test", 1.0, cpus])
         for blk in (1, 2):
-            w.writerow(["atomic", 8, 2, "cores", blk, "test", ns8])
-            w.writerow(["atomic", 256, 2, "cores", blk, "ref", ns256])
-            w.writerow(["atomic", 256, 2, "cores", blk, "sentinel", ns256])
+            w.writerow(["atomic", 8, 2, "cores", blk, "test", ns8, cpus])
+            w.writerow(["atomic", 256, 2, "cores", blk, "ref", ns256, cpus])
+            w.writerow(["atomic", 256, 2, "cores", blk, "sentinel", ns256, cpus])
     configs = [
         {
             "mode": "atomic",
@@ -78,11 +88,16 @@ def test_gates_all_pass(tmp_path: Path) -> None:
     assert check_gates.main([str(tmp_path)]) == 0
 
 
-def test_g0_fails_below_threshold(tmp_path: Path) -> None:
+def test_g0_fails_below_threshold_or_bad_cpus(tmp_path: Path) -> None:
     _write_run(tmp_path, ns8=2.2, ns256=2.0, g1_pass=True, include_g2=True)
     ok, _ = check_gates.check_g0(tmp_path)
     assert not ok
     assert check_gates.main([str(tmp_path), "--allow-g1-fail"]) == 1
+
+    bad_dir = tmp_path / "bad_cpus"
+    _write_run(bad_dir, ns8=20.0, ns256=2.0, cpus="0;0")
+    ok_cpu, msg = check_gates.check_g0(bad_dir)
+    assert not ok_cpu and "cpus" in msg
 
 
 def test_g1_empty_primary_fails(tmp_path: Path) -> None:

@@ -33,7 +33,7 @@ lint:
 		echo "clang not installed; skipped clang -Werror check"; \
 	fi
 	@if command -v ruff >/dev/null 2>&1 || $(PYTHON) -m ruff --version >/dev/null 2>&1; then \
-		$(PYTHON) -m ruff check analysis/ tests/ && $(PYTHON) -m ruff format --check analysis/ tests/; \
+		$(PYTHON) -m ruff check analysis/ tests/ scripts/check_gates.py && $(PYTHON) -m ruff format --check analysis/ tests/ scripts/check_gates.py; \
 	fi
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		shellcheck scripts/*.sh tests/unit/*.sh tests/integration/*.sh; \

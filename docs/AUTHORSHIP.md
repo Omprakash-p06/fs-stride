@@ -25,9 +25,9 @@ This file records which components of `fs-stride` were AI-assisted and which exp
 | `G0` kernel sanity | **PASS** — stride-8/stride-256 median ratio `11.208` (need `>= 1.5`); `cpus` shows 2 distinct pinned CPUs |
 | `G1` noise floor | **PASS** — `2/2` primary configs conclusive (100%, need `>= 80%`): `atomic t=6` `mde90 = 3.77%`, `coupled-pair t=6` `mde90 = 0.79%` |
 | `G2` controls | **PASS** — `atomic`, `coupled-pair`, `volatile`, `rw-asymmetric` all recorded |
-| `G3` coverage (`ST-05`) | **Deferred — NOT MET** — 1 distinct machine bundle is stored; two additional bundles are currently unavailable. The gate is not waived and no cross-machine claim is made. |
+| `G3` coverage (`ST-05`) | **Deferred — NOT MET** — three run bundles are stored, all from one distinct machine; two additional machine bundles are unavailable. The gate is not waived and no cross-machine claim is made. |
 
-The stored pilot's `G0`–`G2` outcomes are not conforming validation: its recorded compiler was GCC 13.3, below the required GCC 14.4 minimum. A separate GCC 14.4 full-mode run now passes `G0`–`G2` and schema validation; it remains under `results/` and is not part of the canonical atlas.
+The stored pilot's `G0`–`G2` outcomes are not conforming validation: its recorded compiler was GCC 13.3, below the required GCC 14.4 minimum. Two later human-executed GCC 14.4 B=60 runs on the same host pass `G0`–`G2` and schema validation; they are archived as diagnostics, not evidence that `IT-03` or `ST-04` passes.
 
 The original GCC 13.3 pilot `ST-04` comparison (random vs `--sequential`) used the same `performance` governor and configuration; its sequential run is `omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T114354Z` (`bash scripts/run_all.sh --sequential`). **PASS for that comparison only**: the median per-configuration sentinel standard deviation was `5.18%` with randomized order versus `6.65%` with sequential order. Median `|sentinel mean|` was similar (`0.57%` vs `0.58%`). The sequential run is a diagnostic only and is not committed as a data bundle; it lives under `results/`. The later GCC 14.4 comparison does not meet the `ST-04` criterion (reported below).
 
@@ -80,9 +80,20 @@ Three runs now bracket this result on the same machine and the same `src/` tree:
 
 The earlier `line64` label came from a run whose sentinel `sd` (0.039) could not resolve a ~1% effect. The original GCC 13.3 `make repro` failure was specifically `coupled-pair t=4`: `wider` (256 B), `pair128`, and `pair128`. The pilot and those three repeats classified `t=6` as `pair128`; the sequential-order diagnostic was `irregular` because stride 512 B came out `-1.28%` (99% CI `[-2.08, -0.48]`) faster than the 256 B reference, whereas in the randomized run it was `-0.93%` (99% CI `[-1.98, 0.12]`, not significant).
 
-The GCC 14.4 three-run `IT-03` check also **fails**, first at `atomic t=1` (`flat`, `inconclusive`, `inconclusive`). The same outputs classify `atomic t=4` as `inconclusive`, `line64`, `line64`, and `coupled-pair t=4` as `pair128`, `line64`, `line64`; `coupled-pair t=6` is `line64` in all three. The separate GCC 14.4 full-mode run classifies both coupled-pair thread counts as `line64`, unlike the stored pilot's six-thread `pair128`. These are run-level classifications, not evidence of stable mode-wide knees. `IT-03` is not relaxed, and no effect floor or block count was changed. This repeatability problem is independent of machine coverage.
+An earlier GCC 14.4 B=30 three-run `IT-03` check **failed** first at `atomic t=1` (`flat`, `inconclusive`, `inconclusive`). It also classified `atomic t=4` as `inconclusive`, `line64`, `line64`, and `coupled-pair t=4` as `pair128`, `line64`, `line64`; `coupled-pair t=6` was `line64` in all three. The separate B=30 full-mode run classified both coupled-pair thread counts as `line64`, unlike the stored pilot's six-thread `pair128`. These are run-level classifications, not evidence of stable mode-wide knees. The latest GCC 14.4 `IT-03` result and B=60 diagnostic comparison are recorded below. `IT-03` is not relaxed, and no effect floor or block count was changed. This repeatability problem is independent of machine coverage.
 
-Only the `...112301Z` bundle is kept under `data/`; the GCC 14.4 validation run remains under `results/` and has not been promoted. The data atlas therefore still describes one stored GCC 13.3 bundle; compiler conformance and repeatability are stated separately. G3/ST-05 remains **deferred and unmet** pending two additional validated machine bundles; this is a separate coverage gate, not a waiver of the repeatability failure or a basis for cross-machine claims.
+The machine-1 archive now contains three run bundles: the original GCC 13.3 pilot (`...20261129T150150Z`) and two GCC 14.4 B=60 diagnostics (`...20261129T174917Z` randomized and `...20261129T175549Z` sequential). All are the same `(arch, CPU)` machine, so G3/ST-05 remains **deferred and unmet** at 1/3; storing multiple runs does not add machine coverage. The B=60 runs are archived to preserve their observations, not to claim stable knees or a passing ST-04 result. Earlier AI-executed GCC 14.4 validations remain in `results/` and are not the two human-executed bundles listed below.
+
+## Human-executed GCC 14.4 B=60 diagnostics (2026-11-29)
+
+The human author ran both full-mode sweeps on machine-1 (AMD Ryzen 5 5600H, x86_64, kernel `7.0.0-44-generic`, `performance` governor, boost disabled, GCC 14.4.0, seed 42, 50 ms target, 60 analyzed blocks, all four modes, strides 8–512 B, threads 1/2/4/6, `cores` placement). Their `meta.json`, `env.log`, `raw.csv`, `summary.json`, and `report.md` are archived in the two bundle directories named above.
+
+| Run | G0 ratio | G1 primary configs | G2 modes | Six-thread atomic | Six-thread coupled-pair |
+| :--- | ---: | :--- | :--- | :--- | :--- |
+| Random (`...20261129T174917Z`) | 11.433 | 2/2 conclusive | all 4 | `line64`, 64 B, MDE90 4.65% | `irregular`, no knee, MDE90 1.42% |
+| Sequential (`...20261129T175549Z`) | 11.370 | 2/2 conclusive | all 4 | `line64`, 64 B, MDE90 3.76% | `irregular`, no knee, MDE90 0.52% |
+
+Both bundles pass schema validation and G0–G2. The separate three-run `make repro` check still fails IT-03: `coupled-pair t=4` classified as `pair128`, `line64`, `pair128`. Recomputing ST-04 from the 14 configurations gives median sample SDs of paired log sentinel/reference ratios of 3.19% (random) and 1.13% (sequential); random spread is smaller in 3/14 configurations, so ST-04 is unmet. These findings do not change B=30 as the documented default, the registered tests, thresholds, or the 1/3 machine coverage count.
 
 ## AI-executed GCC 14.4 validation (2026-11-29)
 

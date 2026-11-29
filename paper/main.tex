@@ -539,15 +539,19 @@ C++17 & \texttt{hardware\_destructive\_interf.} & 64 & \textbf{Yes} \\
 \subsection{Repeatability and Trial Ordering}
 \texttt{IT-03} (three-run class stability) failed on Machine 1:
 \texttt{coupled-pair} at $t=4$ classified as
-\texttt{pair128}/\texttt{line64}/\texttt{pair128}.
+\texttt{pair128}/\texttt{line64}/\texttt{pair128}, reflecting whether
+the 64\,B stride passes both Holm significance and the 1\% floor
+(boundary sensitivity; underlying cause unestablished).
 An earlier check also varied for \texttt{atomic} $t=1$.
+Note that CI runs with \texttt{REPRO\_QUICK=1}, which skips the
+repeatability check.
 
 \texttt{ST-04} (randomized-order benefit) failed on Machine 1 $B=60$:
 across 14 configurations, the median block-level sentinel/reference log-ratio
 standard deviation was 3.19\% (random) vs.\ 1.13\% (sequential);
 random order beat sequential in only 3 of 14 configurations.
-This contradicts our expectation that random block ordering would
-reduce sentinel spread by breaking sequential thermal correlation.
+With one $B=60$ sweep per ordering, these data do not establish why
+spread reversed.
 On Machine 2, \texttt{make repro} (\texttt{IT-02}) ran without turbo
 lock or \texttt{performance} governor and produced \texttt{inconclusive}
 vs.\ \texttt{flat} drift at \texttt{atomic} $t=1$, confirming
@@ -557,17 +561,19 @@ sensitivity to CPU frequency stability.
 \section{Threats to Validity and Limitations}
 
 \textbf{ST-05 (2/3 machines).}
-Only two distinct x86\_64 CPUs are in the archive; ST-05 requires 3.
+Only two distinct \texttt{(arch, CPU)} pairs are in the archive; ST-05
+requires three.
 One additional validated machine (ideally a different ISA or vendor)
 is needed before cross-ISA claims can be made.
 
 \textbf{IT-03 and ST-04 unmet.}
 The three-run class stability criterion failed for
-\texttt{coupled-pair} on Zen\,3.
+\texttt{coupled-pair} on Zen\,3 (\texttt{pair128}/\texttt{line64}/%
+\texttt{pair128}), consistent with boundary sensitivity near the 1\%
+effect floor; the cause of run-to-run variation is unestablished.
 Randomized block ordering did not reduce sentinel variance in 11 of 14
-configurations on Machine 1.
-Root cause remains open; likely interaction between OS scheduler jitter
-and 50\,ms chunk boundaries.
+configurations on Machine 1, and one sweep per ordering does not establish
+why.
 
 \textbf{Synthetic write-only kernel.}
 Contiguous counter arrays differ from real heap layouts with mixed

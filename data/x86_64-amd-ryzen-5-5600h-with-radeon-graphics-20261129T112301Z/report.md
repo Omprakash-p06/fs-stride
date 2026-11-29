@@ -1,4 +1,4 @@
-# fs-stride Report: `omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T105809Z`
+# fs-stride Report: `omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T112301Z`
 
 ## Hardware & Environment
 
@@ -8,7 +8,7 @@
 
 ```text
 # fs-stride environment log (AGENTS.md 4.7)
-run_id=omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T105809Z
+run_id=omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T112301Z
 host=omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx
 arch=x86_64
 nproc=12
@@ -28,33 +28,33 @@ OMP_PLACES=unset
 CC=gcc
 cc_version=gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
 clang_version=unavailable
-git_head=c86472d7163f9ab4ac807d0124edb592eeedd1cd
-loadavg_start=1.08
+git_head=05a4bec950df3c6ea58fded2652a54f7dd168ff5
+loadavg_start=0.87
 ```
 
 ## Noise Gate & Primary Results
 
 | Mode | Threads | Placement | MDE90 (%) | Gate | Drift Alert | Knee (B) | Class |
 | :--- | :---: | :--- | :---: | :--- | :---: | :---: | :--- |
-| atomic | 6 | cores | 5.94 | pass | False | 64 | line64 |
-| coupled-pair | 6 | cores | 0.66 | pass | False | 128 | pair128 |
+| atomic | 6 | cores | 3.77 | pass | False | 64 | line64 |
+| coupled-pair | 6 | cores | 0.79 | pass | False | 128 | pair128 |
 
 ## Exploratory Results
 
 | Mode | Threads | Placement | MDE90 (%) | Gate | Drift Alert | Knee (B) | Class | Note |
 | :--- | :---: | :--- | :---: | :--- | :---: | :---: | :--- | :--- |
-| atomic | 1 | cores | 2.00 | pass | False | n/a | flat | - |
-| atomic | 2 | cores | 2.42 | pass | False | 64 | line64 | - |
-| atomic | 4 | cores | 2.56 | pass | False | 64 | line64 | - |
-| coupled-pair | 4 | cores | 1.12 | pass | False | 128 | pair128 | - |
-| rw-asymmetric | 1 | cores | 4.44 | pass | False | n/a | flat | - |
-| rw-asymmetric | 2 | cores | 4.99 | pass | False | 64 | line64 | - |
-| rw-asymmetric | 4 | cores | 13.69 | inconclusive | False | n/a | inconclusive | sentinel mde90=13.69% > 10.0% |
-| rw-asymmetric | 6 | cores | 20.37 | inconclusive | False | n/a | inconclusive | sentinel mde90=20.37% > 10.0% |
-| volatile | 1 | cores | 5.33 | pass | False | n/a | flat | - |
-| volatile | 2 | cores | 6.28 | pass | False | 64 | line64 | - |
-| volatile | 4 | cores | 15.51 | inconclusive | False | n/a | inconclusive | sentinel mde90=15.51% > 10.0% |
-| volatile | 6 | cores | 19.78 | inconclusive | False | n/a | inconclusive | sentinel mde90=19.78% > 10.0% |
+| atomic | 1 | cores | 3.04 | pass | False | n/a | flat | - |
+| atomic | 2 | cores | 3.16 | pass | False | 64 | line64 | - |
+| atomic | 4 | cores | 2.49 | pass | False | 64 | line64 | - |
+| coupled-pair | 4 | cores | 1.42 | pass | False | 128 | pair128 | - |
+| rw-asymmetric | 1 | cores | 3.44 | pass | True | n/a | flat | - |
+| rw-asymmetric | 2 | cores | 4.81 | pass | False | 64 | line64 | - |
+| rw-asymmetric | 4 | cores | 11.97 | inconclusive | True | n/a | inconclusive | sentinel mde90=11.97% > 10.0% |
+| rw-asymmetric | 6 | cores | 11.31 | inconclusive | False | n/a | inconclusive | sentinel mde90=11.31% > 10.0% |
+| volatile | 1 | cores | 6.36 | pass | False | n/a | flat | - |
+| volatile | 2 | cores | 13.72 | inconclusive | False | n/a | inconclusive | sentinel mde90=13.72% > 10.0% |
+| volatile | 4 | cores | 7.55 | pass | False | 64 | line64 | - |
+| volatile | 6 | cores | 12.28 | inconclusive | False | n/a | inconclusive | sentinel mde90=12.28% > 10.0% |
 
 ## Folklore Comparison
 

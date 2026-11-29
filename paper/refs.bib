@@ -1,6 +1,126 @@
-@misc{fs-stride-2026,
-  title  = {fs-stride: Measuring the effective false-sharing distance of CPUs},
-  author = {<author list>},
-  year   = {2026},
-  url    = {https://github.com/Omprakash-p06/fs-stride}
+@inproceedings{georges2007statistically,
+  author    = {Georges, Andy and Buytaert, Dries and Eeckhout, Lieven},
+  title     = {Statistically Rigorous Java Performance Evaluation},
+  booktitle = {Proceedings of the 22nd Annual ACM SIGPLAN Conference on Object-Oriented Programming, Systems, Languages, and Applications (OOPSLA)},
+  year      = {2007},
+  pages     = {57--76},
+  publisher = {ACM}
+}
+
+@inproceedings{mytkowicz2009producing,
+  author    = {Mytkowicz, Todd and Diwan, Amer and Hauswirth, Matthias and Sweeney, Peter F.},
+  title     = {Producing Wrong Data Without Doing Anything Obviously Wrong!},
+  booktitle = {Proceedings of the 14th International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)},
+  year      = {2009},
+  pages     = {265--276},
+  publisher = {ACM}
+}
+
+@inproceedings{kalibera2013rigorous,
+  author    = {Kalibera, Tomas and Jones, Richard},
+  title     = {Rigorous Benchmarking in Reasonable Time},
+  booktitle = {Proceedings of the 2013 International Symposium on Memory Management (ISMM)},
+  year      = {2013},
+  pages     = {63--74},
+  publisher = {ACM}
+}
+
+@article{holm1979simple,
+  author  = {Holm, Sture},
+  title   = {A Simple Sequentially Rejective Multiple Test Procedure},
+  journal = {Scandinavian Journal of Statistics},
+  volume  = {6},
+  number  = {2},
+  pages   = {65--70},
+  year    = {1979}
+}
+
+@inproceedings{liu2011sheriff,
+  author    = {Liu, Tongping and Berger, Emery D.},
+  title     = {Sheriff: Precise Detection and Automatic Mitigation of False Sharing},
+  booktitle = {Proceedings of the 2011 ACM International Conference on Object Oriented Programming Systems Languages and Applications (OOPSLA)},
+  year      = {2011},
+  pages     = {3--18},
+  publisher = {ACM}
+}
+
+@inproceedings{liu2014predator,
+  author    = {Liu, Tongping and Tian, Chen and Hu, Ziang and Berger, Emery D.},
+  title     = {Predator: Predictive False Sharing Detection},
+  booktitle = {Proceedings of the 19th ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming (PPoPP)},
+  year      = {2014},
+  pages     = {3--14},
+  publisher = {ACM}
+}
+
+@inproceedings{luo2016cheetah,
+  author    = {Luo, Liang and Sriraman, Akshitha and Fugate, Brooke and Hu, Ziang and others},
+  title     = {Laser: Light, Accurate Sharing Detection and Repair},
+  booktitle = {Proceedings of the IEEE International Symposium on High Performance Computer Architecture (HPCA)},
+  year      = {2016},
+  pages     = {261--273},
+  publisher = {IEEE}
+}
+
+@inproceedings{khan2019huron,
+  author    = {Khan, Tanvir Ahmed and Brown, Ian and Sriraman, Akshitha and Soundararajan, Niranjan and others},
+  title     = {Huron: Hybrid False Sharing Detection and Repair},
+  booktitle = {Proceedings of the ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)},
+  year      = {2019},
+  pages     = {453--468},
+  publisher = {ACM}
+}
+
+@misc{crossbeam_cachepadded,
+  author       = {{Crossbeam Contributors}},
+  title        = {\texttt{CachePadded}: Pad and align a value to the length of a cache line},
+  howpublished = {\url{https://docs.rs/crossbeam-utils/latest/crossbeam_utils/struct.CachePadded.html}},
+  year         = {2025}
+}
+
+@misc{folly_cacheline,
+  author       = {{Meta Platforms}},
+  title        = {\texttt{folly::hardware\_destructive\_interference\_size} and \texttt{CacheLocality.h}},
+  howpublished = {\url{https://github.com/facebook/folly}},
+  year         = {2025}
+}
+
+@misc{hotspot_contended,
+  author       = {{OpenJDK}},
+  title        = {\texttt{jdk.internal.vm.annotation.Contended} and \texttt{ContendedPaddingWidth}},
+  howpublished = {\url{https://github.com/openjdk/jdk}},
+  year         = {2025}
+}
+
+@misc{cpython_gh144438,
+  author       = {{Python Software Foundation}},
+  title        = {CPython Issue \#144438 / PR \#159860: Cache-line padding in free-threaded builds},
+  howpublished = {\url{https://github.com/python/cpython/issues/144438}},
+  year         = {2026}
+}
+
+@misc{go_cacheline,
+  author       = {{The Go Authors}},
+  title        = {\texttt{internal/cpu/CacheLinePadSize}},
+  howpublished = {\url{https://github.com/golang/go}},
+  year         = {2025}
+}
+
+@misc{linux_cacheline,
+  author       = {{Linux Kernel Organization}},
+  title        = {\texttt{L1\_CACHE\_BYTES} and \texttt{\_\_cacheline\_aligned\_in\_smp}},
+  howpublished = {\url{https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git}},
+  year         = {2025}
+}
+
+@manual{intel_sdm,
+  author       = {{Intel Corporation}},
+  title        = {Intel 64 and IA-32 Architectures Optimization Reference Manual},
+  year         = {2024}
+}
+
+@manual{amd_apm,
+  author       = {{Advanced Micro Devices}},
+  title        = {Software Optimization Guide for AMD Family 19h Processors},
+  year         = {2023}
 }

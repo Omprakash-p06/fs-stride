@@ -54,6 +54,21 @@ def test_package_creates_arch_cpu_utc_dir(bundle, tmp_path):
     assert sorted(p.name for p in dest.iterdir()) == sorted(vb.FILES)
 
 
+def test_package_copies_env_log_when_present(bundle, tmp_path):
+    summary = json.loads((bundle / "summary.json").read_text("utf-8"))
+    summary["run_id"] = "host-20261201T000001Z"
+    (bundle / "summary.json").write_text(json.dumps(summary), "utf-8")
+    (bundle / "env.log").write_text("host=testhost\n", "utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    assert vb.main([str(bundle), "--package", str(data)]) == 0
+    dest = data / "x86_64-test-cpu-20261201T000001Z"
+    assert (dest / "env.log").read_text("utf-8") == "host=testhost\n"
+    assert sorted(p.name for p in dest.iterdir()) == sorted(
+        [*vb.FILES, *vb.OPTIONAL_FILES]
+    )
+
+
 def test_cli_fails_on_invalid_bundle(bundle):
     (bundle / "raw.csv").unlink()
     assert vb.main([str(bundle)]) == 1

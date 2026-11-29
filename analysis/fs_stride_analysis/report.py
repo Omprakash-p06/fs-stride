@@ -98,12 +98,12 @@ def write_report(summary: dict, meta: dict, env_log: str, outdir: Path) -> None:
         )
     # fmt: off
     lines.extend(["", "## Exploratory Results", "",
-                  "| Mode | Threads | Placement | MDE90 (%) | Knee (B) | Class | Note |",
-                  "| :--- | :---: | :--- | :---: | :---: | :--- | :--- |"])
+                  "| Mode | Threads | Placement | MDE90 (%) | Gate | Drift Alert | Knee (B) | Class | Note |",
+                  "| :--- | :---: | :--- | :---: | :--- | :---: | :---: | :--- | :--- |"])
     # fmt: on
     for c in expl:
         lines.append(
-            f"| {c['mode']} | {c['threads']} | {c['placement']} | {c['mde90_pct']:.2f} | {c['knee_bytes'] or 'n/a'} | {c['class']} | {c['reason'] or '-'} |"
+            f"| {c['mode']} | {c['threads']} | {c['placement']} | {c['mde90_pct']:.2f} | {c['gate']} | {c['drift_alert']} | {c['knee_bytes'] or 'n/a'} | {c['class']} | {c['reason'] or '-'} |"
         )
     if summary["folklore"]:
         # fmt: off
@@ -112,12 +112,21 @@ def write_report(summary: dict, meta: dict, env_log: str, outdir: Path) -> None:
                       "| :--- | :--- | :---: | :--- | :---: | :---: | :--- |"])
         # fmt: on
         for f in summary["folklore"]:
+            mb = f["measured_knee_bytes"]
+            fb = f["folklore_bytes"]
+            agree = f["agree"]
             lines.append(
-                f"| {f['ecosystem']} | {f['mode']} | {f['threads']} | {f['placement']} | {f['measured_knee_bytes'] or 'n/a'} | {f['folklore_bytes']} | {f['agree']} |"
+                f"| {f['ecosystem']} | {f['mode']} | {f['threads']} | {f['placement']} | "
+                f"{'n/a' if mb is None else mb} | {'n/a' if fb is None else fb} | {'n/a' if agree is None else agree} |"
             )
     # fmt: off
     lines.extend(["", "## Limitations", "",
-                  f"- Measured on 1 machine (`{summary['host']}`) across `B = {summary['n_blocks']}` randomized blocks (block 0 discarded as warm-up).",
-                  "- No PMU counters or causal MSR prefetcher ablation attached unless run via Phase 2 sidecars."])
+                  "- Write-only counter kernel; real programs have richer access patterns.",
+                  "- `atomic` vs `volatile`: store-buffer forwarding may mask contention on some architectures (H4).",
+                  f"- Architecture coverage: measured on {summary['host']} only; multi-ISA atlas pending.",
+                  "- VM / shared-host noise: MDE90 gate marks noisy configs `inconclusive`.",
+                  "- BIOS prefetcher state unknown unless ablated via `scripts/msr_ablate.sh`.",
+                  "- Real-program heap adjacency differs from the contiguous benchmark buffer.",
+                  f"- Actual `n = {summary['n_blocks']}` blocks on 1 machine; ST-05 requires >=3 machines for publishable claims."])
     # fmt: on
     (outdir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

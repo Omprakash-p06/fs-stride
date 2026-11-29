@@ -25,6 +25,10 @@ import jsonschema
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("meta.json", "raw.csv", "summary.json", "report.md")
+# Copied when present so a bundle can regenerate its own report (FR-16); not
+# required, because pre-existing bundles predate this and AGENTS.md 3.5 lists
+# only the five required artifacts.
+OPTIONAL_FILES = ("env.log",)
 RAW_COLS = (
     "run_id",
     "host",
@@ -134,6 +138,9 @@ def main(argv: list[str]) -> int:
                 continue
             for name in FILES:
                 shutil.copy2(bundle / name, dest / name)
+            for name in OPTIONAL_FILES:
+                if (bundle / name).is_file():
+                    shutil.copy2(bundle / name, dest / name)
             print(f"packaged {dest}")
         elif not errors:
             print(f"{bundle}: OK")

@@ -109,7 +109,10 @@ def analyze_run(
             contended_map[entry["stride"]] = is_c
         for entry in test_rows:
             if entry["stride"] not in PRIMARY_STRIDES:
-                entry["contended"] = bool(entry["p_raw"] <= ALPHA_FW and (entry["effect_pct"] / 100.0) > EFFECT_FLOOR)
+                # Exploratory strides are never marked contended (Holm only applies
+                # to the primary family); 512 is checked separately for the
+                # faster-wider / irregular left-tail speedup.
+                entry["contended"] = False
         cells_out.extend(test_rows)
 
         cls, k_bytes, gate_st, reason = classify_config(

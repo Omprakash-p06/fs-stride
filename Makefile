@@ -47,6 +47,10 @@ test: build
 		FS_STRIDE_BIN=/tmp/fs_stride_san bash tests/unit/test_schedule.sh && \
 		FS_STRIDE_BIN=/tmp/fs_stride_san bash tests/unit/test_kernel.sh
 	FS_STRIDE_BIN=$(CURDIR)/$(BIN) bash tests/integration/nt05.sh
+	bash tests/integration/oracle.sh
+	bash tests/integration/msr_dryrun.sh
+	bash tests/integration/pins.sh
+	bash tests/integration/license.sh
 	@if ls tests/unit/test_*.py >/dev/null 2>&1; then \
 		PYTHONPATH=analysis $(PYTEST) tests/unit/; \
 	fi

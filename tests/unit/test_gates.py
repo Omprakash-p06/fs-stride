@@ -1,0 +1,102 @@
+"""Unit tests for scripts/check_gates.py (Phase 4 G0/G1/G2 verification)."""
+
+from __future__ import annotations
+
+import csv
+import importlib.util
+import json
+from pathlib import Path
+
+_SPEC = importlib.util.spec_from_file_location(
+    "check_gates", Path(__file__).resolve().parents[2] / "scripts" / "check_gates.py"
+)
+assert _SPEC and _SPEC.loader
+check_gates = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(check_gates)
+
+
+def _write_run(
+    run_dir: Path,
+    ns8: float,
+    ns256: float,
+    g1_pass: bool = True,
+    include_g2: bool = True,
+) -> None:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with (run_dir / "raw.csv").open("w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(
+            ["mode", "stride", "threads", "placement", "block", "role", "ns_per_op"]
+        )
+        w.writerow(["atomic", 8, 2, "cores", 0, "test", 1.0])  # warmup ignored
+        for blk in (1, 2):
+            w.writerow(["atomic", 8, 2, "cores", blk, "test", ns8])
+            w.writerow(["atomic", 256, 2, "cores", blk, "ref", ns256])
+            w.writerow(["atomic", 256, 2, "cores", blk, "sentinel", ns256])
+    configs = [
+        {
+            "mode": "atomic",
+            "threads": 4,
+            "placement": "cores",
+            "primary": True,
+            "gate": "pass" if g1_pass else "inconclusive",
+        },
+    ]
+    if include_g2:
+        configs.extend(
+            [
+                {
+                    "mode": "coupled-pair",
+                    "threads": 4,
+                    "placement": "cores",
+                    "primary": True,
+                    "gate": "pass" if g1_pass else "inconclusive",
+                },
+                {
+                    "mode": "volatile",
+                    "threads": 4,
+                    "placement": "cores",
+                    "primary": False,
+                    "gate": "pass",
+                },
+                {
+                    "mode": "rw-asymmetric",
+                    "threads": 4,
+                    "placement": "cores",
+                    "primary": False,
+                    "gate": "pass",
+                },
+            ]
+        )
+    (run_dir / "summary.json").write_text(
+        json.dumps({"configs": configs}), encoding="utf-8"
+    )
+
+
+def test_gates_all_pass(tmp_path: Path) -> None:
+    _write_run(tmp_path, ns8=20.0, ns256=2.0, g1_pass=True, include_g2=True)
+    assert check_gates.main([str(tmp_path)]) == 0
+
+
+def test_g0_fails_below_threshold(tmp_path: Path) -> None:
+    _write_run(tmp_path, ns8=2.2, ns256=2.0, g1_pass=True, include_g2=True)
+    ok, _ = check_gates.check_g0(tmp_path)
+    assert not ok
+    assert check_gates.main([str(tmp_path), "--allow-g1-fail"]) == 1
+
+
+def test_g1_empty_primary_fails(tmp_path: Path) -> None:
+    _write_run(tmp_path, ns8=20.0, ns256=2.0, g1_pass=True, include_g2=False)
+    ok, _ = check_gates.check_g1(
+        {"configs": [{"mode": "volatile", "primary": False, "gate": "pass"}]}
+    )
+    assert not ok
+
+
+def test_allow_g1_fail_still_checks_g0_and_g2(tmp_path: Path) -> None:
+    _write_run(tmp_path, ns8=20.0, ns256=2.0, g1_pass=False, include_g2=True)
+    assert check_gates.main([str(tmp_path)]) == 1
+    assert check_gates.main([str(tmp_path), "--allow-g1-fail"]) == 0
+
+    _write_run(tmp_path, ns8=20.0, ns256=2.0, g1_pass=False, include_g2=False)
+    assert check_gates.main([str(tmp_path), "--allow-g1-fail"]) == 1

@@ -1,21 +1,7 @@
 name: pilot
 
-# Phase 4 (T13): Execute local pilot sweep, verify Gates G0–G2 and ST-04,
-# and commit the pilot data bundle to data/.
-#
-# Trigger:  workflow_dispatch (manual only — pilot is a one-shot measurement,
-#           not a recurring CI check).  To re-run, delete the existing
-#           data/<arch>-<cpu>-<UTC>/ directory, branch, and re-dispatch.
-#
-# Success criteria (AGENTS.md §PILOT-01):
-#   G0  atomic 2t cores stride-8/256 >= 1.5x slowdown (kernel sanity)
-#   G1  >= 80% of primary configs conclusive (noise gate)
-#   G2  volatile, rw-asymmetric, coupled-pair all recorded
-#   ST-04  random order produces smaller sentinel spread than sequential
-#
-# The workflow commits the bundle to data/<arch>-<cpu-slug>-<UTC>/ and
-# pushes to the branch it was dispatched from.  The PR then carries the
-# bundle for review under data/ PR rules (1 reviewer).
+# Phase 4 (T13): Manual workflow_dispatch helper to run a Linux pilot sweep,
+# verify Gates G0–G2 and ST-04, and package a candidate data bundle.
 
 on:
   workflow_dispatch:
@@ -28,7 +14,7 @@ on:
         options: ["false", "true"]
 
 permissions:
-  contents: write   # required to push the data bundle commit
+  contents: write
 
 jobs:
   pilot:
@@ -39,7 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Fetch the full history so we can push back to the same branch.
           fetch-depth: 0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -52,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential libgomp1 shellcheck
+          sudo apt-get install -y build-essential libgomp1
           python -m pip install --upgrade pip
           python -m pip install -r analysis/requirements.lock
 
@@ -63,15 +48,13 @@ jobs:
         id: sweep_random
         run: |
           set -euo pipefail
-          STRICT_FLAG=""
+          bash scripts/run_all.sh --no-analyze --modes atomic,coupled-pair,volatile,rw-asymmetric
+          OUTDIR="$(ls -td results/*/ | head -n1 | sed 's:/*$::')"
+          ANALYZE_FLAGS=(--compare-folklore)
           if [ "${{ inputs.strict_h1 }}" = "true" ]; then
-            STRICT_FLAG="--compare-folklore --strict-h1"
-          else
-            STRICT_FLAG="--compare-folklore"
+            ANALYZE_FLAGS+=(--strict-h1)
           fi
-          bash scripts/run_all.sh $STRICT_FLAG
-          # Capture the results directory written by run_all.sh
-          OUTDIR="$(ls -td results/*/ | head -n1)"
+          PYTHONPATH=analysis python3 -m fs_stride_analysis.cli analyze "$OUTDIR" "${ANALYZE_FLAGS[@]}"
           echo "run_dir=$OUTDIR" >> "$GITHUB_OUTPUT"
           echo "Pilot sweep (random) wrote to: $OUTDIR"
 
@@ -79,8 +62,8 @@ jobs:
         id: sweep_sequential
         run: |
           set -euo pipefail
-          bash scripts/run_all.sh --sequential --no-analyze
-          SEQ_DIR="$(ls -td results/*/ | head -n1)"
+          bash scripts/run_all.sh --sequential --no-analyze --modes atomic,coupled-pair,volatile,rw-asymmetric
+          SEQ_DIR="$(ls -td results/*/ | head -n1 | sed 's:/*$::')"
           echo "seq_dir=$SEQ_DIR" >> "$GITHUB_OUTPUT"
           echo "ST-04 sequential sweep wrote to: $SEQ_DIR"
 
@@ -89,58 +72,48 @@ jobs:
         run: |
           set -euo pipefail
           RUN_DIR="${{ steps.sweep_random.outputs.run_dir }}"
-          python3 scripts/check_gates.py "$RUN_DIR" | tee gate_results.txt
-          # Extract machine-readable results for downstream steps
+          set +e
+          python3 scripts/check_gates.py "$RUN_DIR" --allow-g1-fail > gate_results.txt
+          GATE_RC=$?
+          set -e
+          cat gate_results.txt
           grep '^gates_all=' gate_results.txt >> "$GITHUB_OUTPUT"
           grep '^gate_g0=' gate_results.txt >> "$GITHUB_OUTPUT"
           grep '^gate_g1=' gate_results.txt >> "$GITHUB_OUTPUT"
           grep '^gate_g2=' gate_results.txt >> "$GITHUB_OUTPUT"
-
-      - name: Fail CI if G0 did not pass
-        if: steps.gates.outputs.gate_g0 == 'fail'
-        run: |
-          echo "::error::G0 kernel sanity gate FAILED. Debug pinning before proceeding."
-          cat gate_results.txt
-          exit 1
+          exit "$GATE_RC"
 
       - name: ST-04 sentinel spread comparison
         id: st04
         run: |
           set -euo pipefail
-          RUN_DIR="${{ steps.sweep_random.outputs.run_dir }}"
           SEQ_DIR="${{ steps.sweep_sequential.outputs.seq_dir }}"
-          # Re-analyze sequential run so we have summary.json for comparison
           PYTHONPATH=analysis python3 -m fs_stride_analysis.cli analyze "$SEQ_DIR" --compare-folklore || true
           python3 - <<'PYEOF'
-          import json, sys, pathlib, os
+          import json, os, pathlib, statistics, sys
 
           rnd_dir = pathlib.Path(os.environ.get("RND_DIR", ""))
           seq_dir = pathlib.Path(os.environ.get("SEQ_DIR", ""))
 
-          def load_sentinel_sds(path):
-              """Return list of sentinel mde90_pct values across all configs."""
+          def load_sentinel_mdes(path):
               sj = path / "summary.json"
               if not sj.is_file():
                   return []
-              with sj.open() as f:
-                  s = json.load(f)
+              s = json.loads(sj.read_text(encoding="utf-8"))
               return [c["mde90_pct"] for c in s.get("configs", [])]
 
-          rnd_sds = load_sentinel_sds(rnd_dir) if rnd_dir.is_dir() else []
-          seq_sds = load_sentinel_sds(seq_dir) if seq_dir.is_dir() else []
-
+          rnd_sds = load_sentinel_mdes(rnd_dir) if rnd_dir.is_dir() else []
+          seq_sds = load_sentinel_mdes(seq_dir) if seq_dir.is_dir() else []
           if not rnd_sds or not seq_sds:
               print("ST-04: insufficient data for comparison")
               sys.exit(0)
-
-          rnd_med = sorted(rnd_sds)[len(rnd_sds)//2]
-          seq_med = sorted(seq_sds)[len(seq_sds)//2]
-          print(f"ST-04: random order median mde90={rnd_med:.2f}%, "
-                f"sequential median mde90={seq_med:.2f}%")
+          rnd_med = statistics.median(rnd_sds)
+          seq_med = statistics.median(seq_sds)
+          print(f"ST-04: random median mde90={rnd_med:.2f}%, sequential median mde90={seq_med:.2f}%")
           if rnd_med <= seq_med:
               print("ST-04 PASS: random order shows <= sentinel spread vs sequential")
           else:
-              print("ST-04 NOTE: random spread slightly higher — check load conditions")
+              print("ST-04 NOTE: random spread higher — check shared runner load conditions")
           PYEOF
         env:
           RND_DIR: ${{ steps.sweep_random.outputs.run_dir }}
@@ -151,38 +124,22 @@ jobs:
         run: |
           set -euo pipefail
           RUN_DIR="${{ steps.sweep_random.outputs.run_dir }}"
-
-          # Build a canonical bundle directory name:
-          #   data/<arch>-<cpu-slug>-<UTC>/
           ARCH="$(uname -m)"
           CPU_SLUG="$(grep -m1 'model name' /proc/cpuinfo \
                       | sed 's/.*: //' \
                       | tr '[:upper:]' '[:lower:]' \
                       | tr -cs 'a-z0-9' '-' \
-                      | sed 's/^-\+//' \
-                      | sed 's/-\+$//' \
+                      | sed 's/^-\+//;s/-\+$//' \
                       | cut -c1-40)"
           UTC="$(date -u +%Y%m%dT%H%M%SZ)"
           BUNDLE_DIR="data/${ARCH}-${CPU_SLUG}-${UTC}"
-
           mkdir -p "$BUNDLE_DIR"
-
-          # Copy the required bundle files (AGENTS.md §3.5)
           for f in meta.json raw.csv summary.json summary.csv report.md env.log; do
-            if [ -f "${RUN_DIR}/${f}" ]; then
-              cp "${RUN_DIR}/${f}" "${BUNDLE_DIR}/${f}"
-            fi
+            if [ -f "${RUN_DIR}/${f}" ]; then cp "${RUN_DIR}/${f}" "${BUNDLE_DIR}/${f}"; fi
           done
-          # Copy figures if present
-          if [ -d "${RUN_DIR}/figs" ]; then
-            cp -r "${RUN_DIR}/figs" "${BUNDLE_DIR}/figs"
-          fi
-
-          # Annotate gate results into the bundle
+          if [ -d "${RUN_DIR}/figs" ]; then cp -r "${RUN_DIR}/figs" "${BUNDLE_DIR}/figs"; fi
           cp gate_results.txt "${BUNDLE_DIR}/gate_results.txt"
-
           echo "bundle_dir=$BUNDLE_DIR" >> "$GITHUB_OUTPUT"
-          echo "Pilot bundle created at: $BUNDLE_DIR"
           ls -la "$BUNDLE_DIR"
 
       - name: Validate bundle against schemas
@@ -190,60 +147,40 @@ jobs:
           set -euo pipefail
           BUNDLE="${{ steps.bundle.outputs.bundle_dir }}"
           python3 - <<'PYEOF'
-          import json, jsonschema, pathlib, sys, os
+          import json, jsonschema, os, pathlib, sys
           bundle = pathlib.Path(os.environ["BUNDLE"])
           schemas_dir = pathlib.Path("schemas")
           ok = True
-          for schema_file, data_file in [
-              ("meta.schema.json", "meta.json"),
-              ("summary.schema.json", "summary.json"),
-          ]:
-              sf = schemas_dir / schema_file
-              df = bundle / data_file
-              if not sf.is_file():
-                  print(f"SKIP: {schema_file} not found in schemas/")
-                  continue
-              if not df.is_file():
-                  print(f"SKIP: {data_file} not found in bundle")
-                  continue
-              schema = json.loads(sf.read_text())
-              data = json.loads(df.read_text())
+          for schema_file, data_file in [("meta.schema.json", "meta.json"), ("summary.schema.json", "summary.json")]:
+              schema = json.loads((schemas_dir / schema_file).read_text(encoding="utf-8"))
+              data = json.loads((bundle / data_file).read_text(encoding="utf-8"))
               try:
                   jsonschema.validate(data, schema)
                   print(f"OK: {data_file} validates against {schema_file}")
-              except jsonschema.ValidationError as e:
-                  print(f"FAIL: {data_file}: {e.message}")
+              except jsonschema.ValidationError as exc:
+                  print(f"FAIL: {data_file}: {exc.message}")
                   ok = False
           sys.exit(0 if ok else 1)
           PYEOF
         env:
           BUNDLE: ${{ steps.bundle.outputs.bundle_dir }}
 
-      - name: Commit and push pilot bundle
+      - name: Commit and push pilot bundle (feature/data branch only)
+        if: github.ref_name != 'main'
         run: |
           set -euo pipefail
           BUNDLE="${{ steps.bundle.outputs.bundle_dir }}"
           GATE_SUMMARY="$(cat gate_results.txt)"
-          GATES_ALL="${{ steps.gates.outputs.gates_all }}"
           G1_STATUS="${{ steps.gates.outputs.gate_g1 }}"
-
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-
           git add "$BUNDLE"
-          # Stage any updated .gitkeep for results/
-          git add results/.gitkeep 2>/dev/null || true
-
-          # Build a Conventional Commits message (data scope, 1 reviewer required)
           COMMIT_MSG="data(pilot): add x86_64 CI runner pilot bundle
 
 Gate summary:
 ${GATE_SUMMARY}
 
 G1 status: ${G1_STATUS}
-$([ "${G1_STATUS}" = "fail" ] && echo "NOTE: G1 failed — pilot data committed for
-diagnostics; headline claim pivots to H3 noise envelope per AGENTS.md §PILOT-01." || true)
-
 Bundle: ${BUNDLE}
 Runner: ubuntu-24.04 (GitHub Actions)
 Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -252,7 +189,6 @@ Refs: T13, PILOT-01, Phase 4
 
 Assisted-by: github-actions[bot]
 Signed-off-by: github-actions[bot] <github-actions[bot]@users.noreply.github.com>"
-
           git commit -m "$COMMIT_MSG"
           git push origin HEAD:"${{ github.ref_name }}"
 
@@ -275,13 +211,9 @@ Signed-off-by: github-actions[bot] <github-actions[bot]@users.noreply.github.com
       - name: Gate summary annotation
         if: always()
         run: |
-          cat gate_results.txt
-          GATES_ALL="${{ steps.gates.outputs.gates_all }}"
-          if [ "${GATES_ALL}" = "pass" ]; then
-            echo "::notice::All pilot gates PASSED (G0, G1, G2). Data bundle committed."
-          elif [ "${GATES_ALL}" = "fail" ]; then
-            G1="${{ steps.gates.outputs.gate_g1 }}"
-            if [ "${G1}" = "fail" ]; then
-              echo "::warning::G1 failed (noise floor > 10%). Pivot to H3 noise envelope as per spec."
-            fi
+          if [ -f gate_results.txt ]; then cat gate_results.txt; fi
+          if [ "${{ steps.gates.outputs.gates_all }}" = "pass" ]; then
+            echo "::notice::All pilot gates PASSED (G0, G1, G2). Data bundle ready."
+          elif [ "${{ steps.gates.outputs.gate_g1 }}" = "fail" ]; then
+            echo "::warning::G1 failed (noise floor > 10%). Pivot headline claim to H3 noise envelope."
           fi

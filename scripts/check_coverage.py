@@ -9,11 +9,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from validate_bundle import validate  # type: ignore
+try:
+    from validate_bundle import validate  # type: ignore
+except ImportError:  # pragma: no cover - minimal environment without jsonschema
+    validate = None  # type: ignore[assignment]
 
 
 def _valid(bdir: Path) -> bool:
     if not (bdir / "meta.json").is_file():
+        return False
+    if validate is None:
         return False
     try:
         return not validate(bdir)

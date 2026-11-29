@@ -27,7 +27,7 @@ This file records which components of `fs-stride` were AI-assisted and which exp
 | `G2` controls | **PASS** — `atomic`, `coupled-pair`, `volatile`, `rw-asymmetric` all recorded |
 | `G3` coverage (`ST-05`) | **Incomplete** — 1 machine; `>= 3` required before publishable atlas claims |
 
-`ST-04` (random vs `--sequential` order) has **not** been run; it remains the only outstanding statistical-validation item.
+`ST-04` (random vs `--sequential` order) was run under the same `performance` governor and configuration, in run `omprakash-Victus-by-HP-Gaming-Laptop-15-fb0xxx-20261129T114354Z` (`bash scripts/run_all.sh --sequential`). **PASS**: the median per-configuration sentinel standard deviation is `5.18%` with randomized order versus `6.65%` with sequential order, so randomization reduces the sentinel spread as `ST-04` predicts. Median `|sentinel mean|` was unchanged (`0.57%` vs `0.58%`). The sequential run is a diagnostic only and is not committed as a data bundle; it lives under `results/`.
 
 ### Measured classifications
 
@@ -68,11 +68,15 @@ Three runs now bracket this result on the same machine and the same `src/` tree:
 | :--- | :--- | :--- | :--- | :--- |
 | `...20261129T095646Z` | powersave | `line64` (64 B) | `inconclusive` (MDE90 14.60%) | `+0.35%` / `+0.70%` |
 | `...20261129T105809Z` | powersave | `pair128` (128 B) | `pair128` (128 B) | `+1.15%` / `+1.41%` |
-| `...20261129T112301Z` | performance | `pair128` (128 B) | `pair128` (128 B) | `+1.68%` / `+1.45%` |
+| `...20261129T112301Z` (random) | performance | `pair128` (128 B) | `pair128` (128 B) | `+1.68%` / `+1.45%` |
+| `...20261129T114354Z` (`--sequential`) | performance | `pair128` (128 B) | `irregular` (faster-wider at 512 B) | `+1.02%` / `+0.62%` |
+| 3 × `make repro` (IT-03, `/tmp`) | performance | `wider` (256 B) / `pair128` / `pair128` | `pair128` ×3 | not recorded |
 
-The earlier `line64` label came from a run whose sentinel `sd` (0.039) could not resolve a ~1% effect, not from a different machine state; with the governor pinned, the effect is larger and unmistakable. `pair128` is therefore the current answer on this machine, while `atomic` continues to measure a clean 64 B coherency knee. Generalising it to Zen 3 as a microarchitecture still needs `IT-03` repeats and `ST-05` coverage on ≥ 3 machines.
+The earlier `line64` label came from a run whose sentinel `sd` (0.039) could not resolve a ~1% effect, not from a different machine state; with the governor pinned, the effect is larger and unmistakable. `atomic` measures a stable 64 B coherency knee in every run (3/3), while the `coupled-pair` primary class is **order-sensitive at the ~1% scale**: randomized order gives `pair128` twice, and sequential order gives `irregular` because stride 512 B came out `-1.28%` (99% CI `[-2.08, -0.48]`) faster than the 256 B reference, whereas in the randomized run it was `-0.93%` (99% CI `[-1.98, 0.12]`, not significant). The `512 < 256` guard therefore behaved correctly.
 
-Only the `...112301Z` bundle is kept under `data/`; the two powersave bundles it supersedes were removed so the atlas does not carry a gate-failing or superseded record for this machine.
+The repeatability test now exists and **fails**: `make repro` ran three full sweeps and `IT-03` reported `classes disagree across runs: ['wider(mde90=1.36%,knee=256)', 'pair128(mde90=1.89%,knee=128)', 'pair128(mde90=1.12%,knee=128)']` for `coupled-pair t=4`. The knee moves by one stride step but the class does not repeat 3/3, so `IT-03` is a **known failing test** and is not relaxed. `atomic` stayed `line64` (64 B) in 3/3 runs, and `volatile` stayed `flat`/`line64`/`inconclusive` consistently. The physical conclusion is that the `coupled-pair` knee sits near the 1% floor and **must not** be claimed as a microarchitectural result until this instability is understood and `ST-05` coverage exists.
+
+Only the `...112301Z` bundle is kept under `data/`; the two powersave bundles it supersedes were removed so the atlas does not carry a gate-failing or superseded record for this machine. `make atlas` generates `docs/atlas.md` and `docs/figs/knee_by_machine.png` from that bundle (1 machine; `G3`/`ST-05` still requires two more).
 
 ## Contributors (Phase 6 authorship)
 All contributors are students of M S Ramaiah Institute of Technology, Department of Information Science and Engineering, Distributed Computing (subject code 23IS71). Mentor: Mrs. Sudha Kamshetty (sudha.k@msrit.edu).

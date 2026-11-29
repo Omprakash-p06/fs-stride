@@ -9,3 +9,4 @@
 - Prefetcher behavior when BIOS disables it is not covered (H1 tested observationally by default).
 - Heap adjacency in real programs differs from the contiguous kernel buffer (controlled experiment).
 - Requires ≥3 distinct machines for publishable atlas claims (ST-05).
+- The `coupled-pair` knee is not yet repeatable on the pilot machine: three repeats gave `wider` (256 B), `pair128`, and `pair128`, so `IT-03` currently fails for that mode. `atomic` repeats 3/3 as `line64`.

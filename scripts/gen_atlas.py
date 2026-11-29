@@ -167,10 +167,31 @@ def distinct_count(bundles: list[dict]) -> int:
 
 def write_atlas(bundles: list[dict], out_md: Path, out_png: Path) -> None:
     out_md.parent.mkdir(parents=True, exist_ok=True)
+    machine_count = distinct_count(bundles)
+    if machine_count < 3:
+        missing = 3 - machine_count
+        noun = "machine" if missing == 1 else "machines"
+        coverage = (
+            f"ST-05 coverage: **DEFERRED (NOT MET)** — {machine_count}/3 distinct "
+            f"(arch, CPU) machines; collection is deferred pending {missing} "
+            f"additional validated {noun}. The gate is not waived."
+        )
+        claim_scope = "Cross-machine claims are not supported by this coverage."
+    else:
+        coverage = (
+            f"ST-05 coverage: **MET** — {machine_count} distinct (arch, CPU) machines."
+        )
+        claim_scope = (
+            "Coverage does not establish results beyond the measured machines."
+        )
     lines = [
-        "# fs-stride cross-machine atlas",
+        "# fs-stride measured-knee atlas",
         "",
-        f"Generated from {len(bundles)} validated bundle(s).",
+        f"Generated from {len(bundles)} data bundle(s).",
+        "Compiler conformance is tracked separately in `docs/limitations.md`.",
+        "",
+        coverage,
+        claim_scope,
         "",
         "| Machine | Arch | CPU | Kernel | Threads | Knee (B) | MDE90 | Shared host |",
         "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
